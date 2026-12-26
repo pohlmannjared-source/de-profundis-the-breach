@@ -16,7 +16,7 @@ func _ready() -> void:
 func go(w: String, cp := 0) -> void:
 	get_tree().paused = false; menus.clear()
 	if lv: lv.queue_free(); lv = null; G.level = null; G.player = null; await get_tree().process_frame; await get_tree().process_frame
-	Snd.stop_all(.6); Snd.muffle(0); where = w; lv = {"title": TitleScene, "hub": Hub, "tutorial": Tutorial, "mission1": Mission}[w].new(); lv.process_mode = Node.PROCESS_MODE_PAUSABLE; add_child(lv); G.level = lv; lv.start(cp)
+	Snd.stop_all(.6); Snd.muffle(0); where = w; lv = {"title": TitleScene, "hub": Hub, "tutorial": Tutorial, "mission1": Mission, "mission2": Mission2, "mission3": Mission3}[w].new(); lv.process_mode = Node.PROCESS_MODE_PAUSABLE; add_child(lv); G.level = lv; lv.start(cp)
 	if w == "title":
 		if Net.on: menus.coop()
 		else: menus.title()
@@ -29,7 +29,8 @@ func _net_lost(why: String) -> void: ## back to the title with the reason, where
 	menus.clear(); menus.coop(why)
 
 func _open() -> void: ## with other people in the game the world cannot stop; the menu just takes the controls
-	if Net.on: if is_instance_valid(G.player): G.player.ui = true
+	if Net.on:
+		if is_instance_valid(G.player): G.player.ui = true
 	else: get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _menu_closed() -> void:

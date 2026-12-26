@@ -46,6 +46,11 @@ var seen := 0
 var net_p := Vector3.ZERO
 var net_r := Vector3.ZERO
 var net := PackedFloat32Array()
+var lift := 0.0            ## how far above the bottom it swims
+var wd := 0.0
+var rip := 0.0
+var parts := []
+static var deaf := false   ## the ground is moving: none of them can hear or bear to walk
 
 static func spawn(pos: Vector3, state := WANDER, face := 0.0, k := ADULT) -> Creature:
 	var c := Creature.new(); c.kind = k; c.position = pos; c.st = state; c.rotation.y = face; G.level.add_child(c); return c
@@ -59,18 +64,21 @@ func _ready() -> void:
 	agent.path_desired_distance = .6; agent.target_desired_distance = .7; agent.radius = .4; agent.path_max_distance = 3.0; agent.avoidance_enabled = false; add_child(agent)
 	# head is a separate, softer target
 	for h in [["head", Vector3(0, .98, -.66), .17], ["body", Vector3(0, .95, -.05), .27], ["hips", Vector3(0, .82, .38), .17]]:
-		var a := Area3D.new(); a.collision_layer = 4; a.collision_mask = 0; a.monitoring = false; a.set_meta("part", h[0]); var cc := CollisionShape3D.new(); var sp := SphereShape3D.new(); sp.radius = h[2] * z; cc.shape = sp; a.add_child(cc); a.position = h[1] * z; add_child(a)
+		var a := Area3D.new(); a.collision_layer = 4; a.collision_mask = 0; a.monitoring = false; a.set_meta("part", h[0]); var cc := CollisionShape3D.new(); var sp := SphereShape3D.new(); sp.radius = h[2] * z; cc.shape = sp; a.add_child(cc); a.position = h[1] * z; add_child(a); parts.append([a, a.position.y])
 	if puppet: net_p = position; collision_mask = 0
 	else: G.noise.connect(_hear)
 
 func _on_step(_l: String) -> void:
-	if alive: Snd.here("cstep" + str(randi() % 4), global_position, (-7 if st == HUNT else -12) + (4 if kind == MATRIARCH else -7 if kind == RUNT else 0), clampf(K.pitch, .8, 1.4) * randf_range(.9, 1.1), 30, 3.5)
+	if alive and wd > .12: Snd.here("step_water" + str(randi() % 4), global_position + Vector3.UP * lift, -7 if st == HUNT else -13, clampf(K.pitch, .8, 1.3) * randf_range(.75, .95), 34, 4.0)
+	elif alive: Snd.here("cstep" + str(randi() % 4), global_position, (-7 if st == HUNT else -12) + (4 if kind == MATRIARCH else -7 if kind == RUNT else 0), clampf(K.pitch, .8, 1.4) * randf_range(.9, 1.1), 30, 3.5)
 
 func _hear(pos: Vector3, r: float, src: Node) -> void:
-	if not alive or src == self or st in [SCRIPT, CLIMB]: return
+	if not alive or src == self or deaf or st in [SCRIPT, CLIMB]: return
 	var d := global_position.distance_to(pos); var rr := r * hearing * (.6 if st == DORMANT else 1.0)
+	var carried: bool = wd > .10 and G.level.depth_at(pos + Vector3.DOWN * .4) > .10 # water passes it on
+	if carried: d *= .45
 	if d > rr: return
-	if d > 7.0 and not glass: # sound has to come round corners
+	if d > 7.0 and not glass and not carried: # sound has to come round corners
 		var p := NavigationServer3D.map_get_path(get_world_3d().navigation_map, global_position, pos, true); if p.size() > 1:
 			var l := 0.0
 			for i in p.size() - 1: l += p[i].distance_to(p[i + 1])
@@ -92,13 +100,13 @@ func feed(a: PackedFloat32Array, seq: int) -> void:
 func _puppet(dt: float) -> void:
 	if net.is_empty(): return
 	var k := 1.0 - exp(-dt * 13.0); global_position = net_p if global_position.distance_to(net_p) > 3.0 else global_position.lerp(net_p, k); rotation = Vector3(lerp_angle(rotation.x, net_r.x, k), lerp_angle(rotation.y, net_r.y, k), lerp_angle(rotation.z, net_r.z, k))
-	rig.flinch = move_toward(rig.flinch, 0, dt * 2.5); rig.size = net[14]; rig.scale = Vector3.ONE * net[14]
+	_float(dt); rig.flinch = move_toward(rig.flinch, 0, dt * 2.5); rig.size = net[14]; rig.scale = Vector3.ONE * net[14]
 	if not alive: rig.dead = move_toward(rig.dead, 1.0, dt * 2.2); rig.speed = 0; rig.strike = 0; return
 	rig.speed = lerpf(rig.speed, net[8], k); rig.alert = lerpf(rig.alert, net[9], k); rig.jaw = lerpf(rig.jaw, net[10], k); rig.strike = net[11] if net[11] < rig.strike else lerpf(rig.strike, net[11], minf(1, dt * 25)); rig.look.x = lerpf(rig.look.x, net[12], k); rig.crouch = lerpf(rig.crouch, net[13], k); st = HUNT if net[9] > .9 else WANDER
 
 func _physics_process(dt: float) -> void:
 	if puppet: _puppet(dt); return
-	stun_cd -= dt
+	stun_cd -= dt; _float(dt)
 	if alive and st in [DORMANT, WANDER, LISTEN]: # nobody near: think four times a second is plenty
 		var q: Node3D = Net.prey(self)
 		if q and q.global_position.distance_squared_to(global_position) > 1600.0:
@@ -107,7 +115,8 @@ func _physics_process(dt: float) -> void:
 			dt *= 8.0
 	if not alive: rig.dead = move_toward(rig.dead, 1.0, dt * 2.2); velocity.x = 0; velocity.z = 0; velocity.y -= 12 * dt; move_and_slide(); return
 	heard_t += dt; timer -= dt; cd -= dt; voice_t -= dt; rig.flinch = move_toward(rig.flinch, 0, dt * 2.5); var p: Node3D = Net.prey(self); var pd := 99.0
-	if p: pd = Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length() + absf(p.global_position.y - global_position.y) * .8
+	if p: pd = Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length() + absf(p.global_position.y - global_position.y - lift) * .8
+	if deaf and st in [WANDER, LISTEN, HUNT]: rig.crouch = move_toward(rig.crouch, .8, dt * 2.0); rig.look.x = sin(rig.t * 9.0) * .12; heard_t -= dt; timer += dt; _move(global_position, 0.0, dt); return
 	if voice_t <= 0: voice_t = randf_range(3.5, 9.0) if st != HUNT else randf_range(1.5, 3.2); if st != DORMANT: Snd.at("cr_growl" + str(randi() % 2) if st == HUNT else "cr_click" + str(randi() % 3), rig.mouth(), -2 if kind != RUNT else -8, K.pitch * randf_range(.88, 1.12), 45, 5)
 	var want := 0.0; var dest := global_position; rig.alert = move_toward(rig.alert, 1.0 if st in [HUNT, ATTACK] else (.45 if st == LISTEN else 0.0), dt * 2.0); rig.crouch = move_toward(rig.crouch, 1.0 if st == DORMANT else 0.0, dt * 1.2)
 	match st:
@@ -120,7 +129,7 @@ func _physics_process(dt: float) -> void:
 			if timer <= 0: st = WANDER; home = global_position; timer = 2.0
 		HUNT:
 			rig.jaw = .7; if p and heard_t < .6 and pd < 9: target = target.lerp(p.global_position, minf(1, dt * 5))
-			dest = target; want = speed_run; if _close(target, 1.1) or heard_t > 11.0: st = LISTEN; timer = randf_range(5, 8); home = global_position
+			dest = target; want = speed_run * (.82 if wd > .5 else 1.0); if _close(target, 1.1) or heard_t > 11.0: st = LISTEN; timer = randf_range(5, 8); home = global_position
 		ATTACK:
 			rig.strike = clampf(1.0 - timer / float(K.swing), 0, 1); want = 1.2; if p: dest = p.global_position; _face(p.global_position, dt * 7)
 			if rig.strike > .42 and not hit_done and p: hit_done = true; if pd < K.reach and not glass: p.hurt(randf_range(K.dmg[0], K.dmg[1]), global_position)
@@ -136,7 +145,16 @@ func _physics_process(dt: float) -> void:
 	_move(dest, want, dt)
 
 func _clear(p: Node3D) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * .8, p.global_position + Vector3.UP * .8, 1); return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * (.8 + lift), p.global_position + Vector3.UP * .8, 1); return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+## In water it swims: the body rides near the surface, and rings spread from it.
+func _float(dt: float) -> void:
+	wd = G.level.depth_at(global_position) if is_instance_valid(G.level) else 0.0
+	if wd <= 0.0 and lift <= 0.0: return
+	lift = move_toward(lift, maxf(0.0, wd - .95 * float(K.size)) if alive else 0.0, dt * (1.4 if alive else .35)); rig.position.y = lift
+	for a in parts: a[0].position.y = a[1] + lift
+	rip -= dt * (.35 + rig.speed)
+	if alive and wd > .06 and rip <= 0.0: rip = 1.5; if is_instance_valid(G.player) and G.player.global_position.distance_squared_to(global_position) < 900.0: FX.ripple(Vector3(global_position.x, global_position.y + wd, global_position.z), .8 + .5 * float(K.size))
 
 func _close(a: Vector3, r: float) -> bool: return Vector2(a.x - global_position.x, a.z - global_position.z).length() < r
 

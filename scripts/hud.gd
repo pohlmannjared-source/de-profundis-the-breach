@@ -30,6 +30,7 @@ var fade_v := 1.0
 var hint := ""
 var markers: Array = []
 var bar := {}
+var wet := 0.0
 var voice: AudioStreamPlayer
 
 const C := Color(.86, .88, .84)
@@ -91,7 +92,8 @@ func _squad(s: Vector2) -> void: ## who is where, in their own colours
 
 func _draw_c() -> void:
 	if player == null: return
-	var s := canvas.size; var c := s * .5
+	var s := canvas.size; var c := s * .5; wet = move_toward(wet, 1.0 if player.under else 0.0, get_process_delta_time() * 5.0)
+	if wet > 0.0: canvas.draw_rect(Rect2(Vector2.ZERO, s), Color(.015, .075, .062, .50 * wet))
 	done_flash = move_toward(done_flash, 0.0, get_process_delta_time() * 2.2)
 	if l_prompt.text != "": # dark plate so prompts read on any background, night vision included
 		var tw := G.font_b.get_string_size(l_prompt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x + 44.0; canvas.draw_rect(Rect2(c.x - tw * .5, c.y + 64, tw, 40), Color(0, 0, 0, .62))
@@ -117,8 +119,10 @@ func _draw_c() -> void:
 	for i in 16: var on := n * 16.0 > i; canvas.draw_rect(Rect2(x + 58 + i * 8.4, y - 56, 5, 13), (Color(.55, .85, .6) if i < 5 else AMBER if i < 10 else Color(.95, .25, .15)) if on else Color(0, 0, 0, .5))
 	var yy := y - 96.0
 	if player.mask_on or player.mask_air < 99: _bar(x, yy, 190, player.mask_air / 100.0, Color(.5, .8, .9), "REBREATHER"); yy -= 34
-	if player.o2 < 99: _bar(x, yy, 190, player.o2 / 100.0, Color(.95, .5, .2), "OXYGEN LOW"); yy -= 34
+	if player.o2 < 99: _bar(x, yy, 190, player.o2 / 100.0, Color(.95, .5, .2) if player.in_low_o2 else Color(.55, .85, 1), "OXYGEN LOW" if player.in_low_o2 else "BREATH"); yy -= 34
+	if player.chill > 4: _bar(x, yy, 190, player.chill / 100.0, Color(.55, .80, 1) if player.chill < 75 or fmod(player.stats.time, .8) < .45 else Color(1, 1, 1), "COLD" if player.chill < 100 else "FREEZING  -  GET DRY"); yy -= 34
 	if player.shield_node and player.shield_hp > 0: _bar(x, yy, 190, player.shield_hp / 100.0, Color(.6, .65, .75), "SHIELD"); yy -= 34
 	if player.stress > .35: _bar(x, yy, 190, player.stress, Color(.8, .3, .25), "STRESS")
 	if player.in_gas and fmod(player.stats.time, .9) < .5: canvas.draw_string(G.font_b, Vector2(0, 120), "METHANE  -  DO NOT FIRE", HORIZONTAL_ALIGNMENT_CENTER, s.x, 34, Color(1, .3, .15))
-	for k in bar: var b: Array = bar[k]; canvas.draw_string(G.font_b, Vector2(0, 74), b[0], HORIZONTAL_ALIGNMENT_CENTER, s.x, 26, C); canvas.draw_rect(Rect2(c.x - 210, 86, 420, 7), Color(0, 0, 0, .6)); canvas.draw_rect(Rect2(c.x - 210, 86, 420 * clampf(b[1], 0, 1), 7), AMBER)
+	var by := 74.0
+	for k in bar: var b: Array = bar[k]; canvas.draw_string(G.font_b, Vector2(0, by), b[0], HORIZONTAL_ALIGNMENT_CENTER, s.x, 26, C); canvas.draw_rect(Rect2(c.x - 210, by + 12, 420, 7), Color(0, 0, 0, .6)); canvas.draw_rect(Rect2(c.x - 210, by + 12, 420 * clampf(b[1], 0, 1), 7), b[2] if b.size() > 2 else AMBER); by += 52.0

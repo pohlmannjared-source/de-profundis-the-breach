@@ -40,6 +40,10 @@ var height := 1.72
 var lean := 0.0
 var in_low_o2 := false
 var in_gas := false
+var wd := 0.0                       ## depth of water at the feet
+var under := false                  ## eyes below the surface
+var chill := 0.0                    ## 0..100, water takes your warmth
+var swim_t := 0.0
 var carrying: Node3D = null
 var put_down: Callable                ## what F does with nothing in view while carrying
 var noise_level := 0.0
@@ -161,7 +165,8 @@ func _walk(dt: float) -> void:
 	crouching = want
 	var h := .42 if down else 1.02 if crouching else 1.72; height = move_toward(height, h, dt * 4.2); var cs: CapsuleShape3D = col.shape; cs.height = maxf(.62, height + .08); col.position.y = cs.height * .5
 	var mult := 1.12 - w_drop * .34; if carrying: mult *= .72
-	var wd := water_depth(); if wd > .05: mult *= .68
+	wd = water_depth(); under = wd > height + .02; if wd > .05: mult *= lerpf(.80, .56, clampf(wd / 1.4, 0, 1))
+	if wd > 1.28: _swim(dt, iv, mult); return
 	var sprinting: bool = held("sprint") and iv.y < -.1 and not crouching and ads < .3 and shield_up < .3 and not carrying and state != "heal"
 	var sp: float = (1.55 if crouching else (5.0 if sprinting else 2.9)) * mult * lerpf(1.0, .55, maxf(ads, shield_up)); if state == "heal": sp *= .4
 	sp *= 1.0 - busy * .75
@@ -184,6 +189,33 @@ func _walk(dt: float) -> void:
 		if step_acc > (1.15 if crouching else 1.65 if not sprinting else 2.05): step_acc = 0.0; _step(false, sprinting)
 	else: still_t += dt
 	var tl: float = 0.0 if frozen or carrying else Input.get_axis("lean_l", "lean_r"); lean = move_toward(lean, tl, dt * 4.5)
+
+## Out of your depth. The kit is heavy: you sink unless you hold jump, and walk along the bottom if you like.
+func _swim(dt: float, iv: Vector2, mult: float) -> void:
+	var dir := (basis * Vector3(iv.x, 0, iv.y)).limit_length(1.0); var sp := 2.5 * mult / .56 * (.62 + .25 * float(held("sprint"))); sp *= 1.0 - busy * .75
+	velocity.x = move_toward(velocity.x, dir.x * sp, 6.0 * dt); velocity.z = move_toward(velocity.z, dir.z * sp, 6.0 * dt); var up := held("jump"); var top := 1.42; var wall := false
+	if up and iv.y < 0: # against a ledge you can haul yourself higher
+		wall = not _hit(global_position + Vector3.UP * .7, global_position + Vector3.UP * .7 - basis.z * .75).is_empty()
+		if wall: top = .80
+	var vy := (clampf((wd - top) * 4.0, -.6, 1.7) if up else -1.6 if held("crouch") else -.65); if not up and iv.length() > .1 and (is_on_wall() or is_on_floor() and get_floor_normal().y < .93): vy = 1.1 # push off the rock and carry on
+	velocity.y = move_toward(velocity.y, vy, 5.0 * dt)
+	ledge_t -= dt
+	if up and ledge_t <= 0.0 and not carrying and not frozen:
+		ledge_t = .12; var l := find_ledge(global_position, -basis.z)
+		if l.size() > 0 and wall: _mantle_start(l); return
+	move_and_slide(); var v := velocity.length()
+	if v > .6 and (iv.length() > .1 or up): still_t = 0.0; bob += dt * 1.6; swim_t += v * dt; if swim_t > 2.2: swim_t = 0.0; Snd.play("step_water" + str(randi() % 4), -15 if under else -9, .8); emit_noise(5.0 if under else 8.5); if not under: FX.ripple(global_position + Vector3.UP * wd, 1.2)
+	else: still_t += dt
+	lean = move_toward(lean, 0, dt * 4.5); if not used_swim: used_swim = true; hud.toast("HOLD  [%s]  TO SWIM UP" % G.key("jump"))
+var used_swim := false
+
+func _chill(dt: float) -> void:
+	if G.level == null or not G.level.cold: return
+	var by: bool = G.level.warm.any(func(q): return q.distance_to(global_position) < 3.4)
+	if wd > .30 and not god: chill = minf(100.0, chill + dt * (.55 + 1.0 * clampf((wd - .5) / 1.0, 0, 1)))
+	else: chill = maxf(0.0, chill - dt * (15.0 if by else 3.2))
+	if chill > 70.0: shake = maxf(shake, .12 * (chill - 70.0) / 30.0)
+	if chill >= 100.0: hurt(dt * 2.6, global_position, true, true)
 
 # ------------------------------------------------------------------ mantle
 const MANTLE_MIN := .42             ## lower than this and an ordinary step or jump does it
@@ -259,13 +291,10 @@ func _blocked_above() -> bool:
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * .9, global_position + Vector3.UP * 1.85, 1); return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 func water_depth() -> float:
-	for w in get_tree().get_nodes_in_group("water"):
-		var l: Vector3 = w.to_local(global_position); var s: Vector2 = w.get_meta("size")
-		if absf(l.x) < s.x * .5 and absf(l.z) < s.y * .5 and l.y < 0: return -l.y
-	return 0.0
+	return G.level.depth_at(global_position) if is_instance_valid(G.level) and G.level is LevelBase else 0.0
 
 func surface() -> String:
-	if water_depth() > .05: return "water"
+	if wd > .05: return "water"
 	if G.level and G.level.has_method("surface_at"):
 		var s: String = G.level.surface_at(global_position); if s != "": return s
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * .3, global_position + Vector3.DOWN * .4, 1); var r := get_world_3d().direct_space_state.intersect_ray(q)
@@ -276,6 +305,7 @@ func _step(land := false, sprint := false) -> void:
 	var base: float = {"rock": 5.0, "wood": 5.0, "metal": 8.5, "water": 9.5, "rubber": 2.4}.get(s, 5.0)
 	var k := 2.4 if land else (.26 if crouching else (2.5 if sprint else 1.0)); k *= .8 + w_drop * .35
 	Snd.play(n + str(randi() % 4), linear_to_db(clampf(k * .30, .05, .9)) - (6.0 if s == "rubber" else 0.0), randf_range(.92, 1.08)); emit_noise(base * k)
+	if s == "water": FX.ripple(global_position + Vector3.UP * wd, 1.0 if not sprint else 1.6); if land or sprint: Snd.play("splash", -9 if land else -15, randf_range(.9, 1.1))
 
 func emit_noise(r: float) -> void:
 	noise_level = maxf(noise_level, r); last_noise_t = stats.time; G.make_noise(global_position + Vector3.UP * .4, r, self)
@@ -304,16 +334,18 @@ func _rope_end(cb: Callable) -> void:
 # ------------------------------------------------------------------ vitals
 func _vitals(dt: float) -> void:
 	noise_level = move_toward(noise_level, 0.0, dt * maxf(6.0, noise_level * 2.2))
-	if in_low_o2 and not (mask_on and mask_air > 0): o2 = maxf(0, o2 - dt * 8.5)
+	if riding or rope.size() > 0 or mant.size() > 0: wd = water_depth(); under = false
+	_chill(dt)
+	if (in_low_o2 or under) and not (mask_on and mask_air > 0): o2 = maxf(0, o2 - dt * 8.0)
 	else: o2 = minf(100, o2 + dt * 16)
 	if o2 <= 0: hurt(dt * 9.0, global_position, true, true)
-	if mask_on: mask_air = maxf(0, mask_air - dt * (.55 if in_low_o2 else .30)); if mask_air <= 0 and not st_flags.has("mw"): hud.toast("REBREATHER EMPTY"); st_flags.mw = 1
+	if mask_on: mask_air = maxf(0, mask_air - dt * (.55 if in_low_o2 or under else .30)); if mask_air <= 0 and not st_flags.has("mw"): hud.toast("REBREATHER EMPTY"); st_flags.mw = 1
 	var use := (.16 if torch_on else 0.0) + (.42 if nvg_on else 0.0); battery = maxf(0, battery - use * dt)
 	if battery <= 0 and (torch_on or nvg_on): torch_on = false; nvg_on = false; _torch_refresh(); hud.toast("BATTERY DEAD  -  [%s] SWAP" % G.key("battery")); Snd.play("torch")
 	var dark := 1.0 if not torch_on and not nvg_on and G.level and G.level.get("dark") == true else 0.0; var near := 99.0
 	for c in get_tree().get_nodes_in_group("creature"): if c.alive: near = minf(near, c.global_position.distance_to(global_position))
 	var tgt := clampf(dark * .22 + clampf(1.0 - near / 14.0, 0, 1) * .75 + (100.0 - hp) * .0035 + (.3 if o2 < 60 else 0.0), 0, 1); stress = move_toward(stress, tgt, dt * (.16 if tgt > stress else .045))
-	Snd.muffle(maxf(.10 if mask_on else 0.0, stress * .22 + (1.0 - o2 / 100.0) * .8))
+	Snd.muffle(.9 if under else maxf(.10 if mask_on else 0.0, stress * .22 + (1.0 - o2 / 100.0) * .8))
 	heart_t -= dt; if stress > .42 and heart_t <= 0: heart_t = lerpf(1.25, .52, stress); Snd.play("heart", lerpf(-22, -9, stress))
 	breath_t -= dt
 	if breath_t <= 0:
@@ -422,7 +454,20 @@ func select(i: int) -> void:
 
 func _start(s: String, t: float) -> void: state = s; st = 0.0; st_len = t; st_flags = {}
 
+## The trigger only counts if it was pressed fresh, during play. A click that closed a menu, refocused the window
+## or happened during an interaction never fires, even if the button is still held when control returns.
+var trig_ok := false
+var trig_wait := .15
+var using := false
+func _guard(dt: float) -> void:
+	var loose: bool = DisplayServer.get_name() != "headless" and (Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not DisplayServer.window_is_focused())
+	if ui or frozen or using or loose: trig_ok = false; trig_wait = .15
+	elif not Input.is_action_pressed("fire"): trig_wait -= dt; trig_ok = trig_ok or trig_wait <= 0.0
+func _notification(n: int) -> void:
+	if n == NOTIFICATION_UNPAUSED or n == NOTIFICATION_APPLICATION_FOCUS_IN: trig_ok = false; trig_wait = .15
+
 func _weapon(dt: float) -> void:
+	_guard(dt)
 	var id := wid(); var w: Dictionary = G.WEAPONS[id]; var m := wm()
 	if act("w1"): select(0)
 	if act("w2"): select(1)
@@ -433,7 +478,7 @@ func _weapon(dt: float) -> void:
 	if state != "":
 		st += dt; _anim_state(id, w, m)
 		if st >= st_len and state != "": _end_state(id, w)
-	var pull := held("fire"); var semi: bool = w.auto or not trig
+	var pull := held("fire") and trig_ok; var semi: bool = w.auto or not trig
 	if pull and state == "reload" and id == "shotgun" and ammo[id] > 0 and not trig: state = ""; m.parts.Shell.visible = false
 	if pull and semi and fire_cd <= 0 and state == "" and busy < .3:
 		if ammo[id] > 0: _fire(id, w, m)
@@ -575,7 +620,7 @@ func _interact(dt: float) -> void:
 		else: hud.prompt("HOLD [%s]  %s" % [G.key("use"), focus.prompt], k)
 		if hold_t >= focus.hold:
 			hold_t = 0.0; hold_wait = true; hud.done_flash = 1.0; Snd.play("ui_ok", -3, 1.0, "UI"); focus.fire()
-	busy = move_toward(busy, 1.0 if working else 0.0, dt * 4.5)
+	using = focus != null and down and focus.why_not() == ""; busy = move_toward(busy, 1.0 if working else 0.0, dt * 4.5)
 
 var last_focus: Interact = null
 

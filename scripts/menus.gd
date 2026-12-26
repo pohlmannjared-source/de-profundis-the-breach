@@ -29,14 +29,23 @@ func title() -> void:
 	var v := column(110, 190, 380); UI.label(v, "DE PROFUNDIS", 104, Color(.93, .93, .89), true).add_theme_constant_override("line_spacing", -20); UI.label(v, "THE BREACH", 38, UI.LINE, true); UI.label(v, "The farther down you go, the more the radio screams.", 23, Color(UI.TXT, .65)); var s := Control.new(); s.custom_minimum_size.y = 50; v.add_child(s)
 	var bx := VBoxContainer.new(); bx.custom_minimum_size.x = 340; bx.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; bx.add_theme_constant_override("separation", 9); v.add_child(bx)
 	var first := UI.button(bx, "CONTINUE" if G.progress.intro else "REPORT FOR DUTY", func(): G.main.go("hub"), 340); UI.button(bx, "TRAINING", func(): G.main.go("tutorial"), 340)
-	if G.progress.accepted: UI.button(bx, "MISSION 1:  DEAD AIR", func(): G.main.go("mission1"), 340)
+	UI.button(bx, "MISSIONS", func(): missions(), 340)
 	UI.button(bx, "CO-OP  (2 TO 4 PLAYERS)", func(): coop(), 340)
 	UI.button(bx, "OPERATOR", func(): G.main.show_operator(Callable()), 340)
 	UI.button(bx, "SETTINGS", func(): options(title), 340); UI.button(bx, "QUIT", func(): G.save(); get_tree().quit(), 340); first.grab_focus()
-	var l := UI.label(root, "DEMO   0.5     HEADPHONES RECOMMENDED", 18, Color(UI.TXT, .5)); l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); l.position = Vector2(112, -60) + Vector2(0, l.get_viewport_rect().size.y)
+	var l := UI.label(root, "DEMO   0.6     HEADPHONES RECOMMENDED", 18, Color(UI.TXT, .5)); l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); l.position = Vector2(112, -60) + Vector2(0, l.get_viewport_rect().size.y)
+
+## Straight to a mission, or back to one already played. Everything is open here; the story order is kept in the hub.
+func missions() -> void:
+	clear(); dim(.6); set_meta("esc", title); var v := panel(900, 520); UI.label(v, "MISSIONS", 58, UI.LINE, true)
+	for i in G.MISSIONS.size():
+		var q: Dictionary = G.MISSIONS[i]; var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 26); v.add_child(h); var b := UI.button(h, "%d   %s" % [i + 1, q.title], func(): Deep.carry = {}; G.main.go(q.id), 340); if i == G.next(): b.grab_focus()
+		var t := UI.label(h, "Level %d%s" % [q.level, "     completed" if G.progress[q.id] else ""], 24, Color(UI.TXT, .75)); t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UI.label(v, "You go in with the loadout from the armoury.", 21, Color(UI.TXT, .6)); var f := HBoxContainer.new(); f.add_theme_constant_override("separation", 12); v.add_child(f); UI.button(f, "LOADOUT", func(): G.main.show_loadout(missions), 200); UI.button(f, "BACK", title, 160)
 
 # ------------------------------------------------------------------ co-op
 var ready_ := false
+var pick_ := -1            ## the mission the host has chosen
 func coop(why := "") -> void:
 	clear(); set_meta("coop", 1); set_meta("esc", func(): Net.look(false); Net.leave(); title()); if not Net.changed.is_connected(_lobby_again): Net.changed.connect(_lobby_again); Net.found_changed.connect(_lobby_again)
 	if Net.on and not Net.roster.is_empty(): Net.look(false); _lobby(); return
@@ -75,7 +84,9 @@ func _lobby() -> void:
 	var f := HBoxContainer.new(); f.add_theme_constant_override("separation", 12); v.add_child(f)
 	if Net.host:
 		var waiting := Net.roster.keys().filter(func(i): return i != 1 and not Net.roster[i].ready).size()
-		UI.button(f, "START  DEAD AIR" if waiting == 0 else "START ANYWAY  (%d not ready)" % waiting, func(): Net.begin("mission1", 0), 330)
+		if pick_ < 0: pick_ = G.next()
+		UI.button(f, "START" if waiting == 0 else "START ANYWAY  (%d not ready)" % waiting, func(): Deep.carry = {}; Net.begin(G.MISSIONS[pick_].id, 0), 220)
+		UI.button(f, "MISSION %d:  %s   >" % [pick_ + 1, G.MISSIONS[pick_].title], func(): pick_ = (pick_ + 1) % G.MISSIONS.size(); coop(), 360)
 	else: UI.button(f, "NOT READY" if ready_ else "READY", func(): ready_ = not ready_; Net.update_card(ready_), 220)
 	UI.button(f, "LEAVE", func(): Net.leave(); title(), 160)
 
@@ -112,11 +123,14 @@ func options(back: Callable) -> void:
 func document(head: String, body: String) -> void:
 	clear(); dim(.55); set_meta("esc", shut); var v := panel(720, 300); UI.label(v, head.to_upper(), 32, UI.LINE, true); var r := UI.rich(v, body, 24); r.custom_minimum_size.x = 660; UI.button(v, "CLOSE", shut).grab_focus(); Snd.play("pickup", -10, .8)
 
-func briefing(accept: Callable) -> void:
+func briefing(accept: Callable, sel := -1) -> void:
 	clear(); dim(.75); set_meta("esc", shut); var v := panel(1080, 640); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 40); v.add_child(h); var l := VBoxContainer.new(); l.custom_minimum_size.x = 610; l.add_theme_constant_override("separation", 10); h.add_child(l); var sec := ShaftMap.new(); sec.custom_minimum_size = Vector2(380, 560); h.add_child(sec)
-	UI.label(l, "MISSION 1", 24, Color(UI.TXT, .6), true); UI.label(l, "DEAD AIR", 60, UI.LINE, true); UI.rich(l, "Survey Kilo went down to Level 640 nineteen days ago to put a seismic recorder in the floor of the old drill chamber. Four people. Their last transmission was eleven seconds long and nobody was speaking.\n\n[b]Get the recorder.[/b] It weighs eighteen kilos and it knows what the ground was doing when they stopped talking.", 24)
-	UI.rich(l, "[color=#ffb84d]OBJECTIVES[/color]\n1.  Restore power at Generator Hall 2\n2.  Get through Bulkhead 04\n3.  Find Kilo's camp\n4.  Go down their rope and recover the recorder\n5.  Get back to the hoist", 23); UI.rich(l, "[color=#ff6a4d]HAZARDS[/color]\nTotal darkness, dead air, methane. Hostile fauna: [b]blind[/b], hunts by sound.", 23)
-	var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 12); v.add_child(b); UI.button(b, "ACCEPT MISSION" if not G.progress.accepted else "UNDERSTOOD", func(): shut(); accept.call(), 230).grab_focus(); UI.button(b, "NOT YET", shut, 150)
+	var i: int = clampi(sel if sel >= 0 else G.next() if G.progress.accepted else 0, 0, G.MISSIONS.size() - 1); var q: Dictionary = G.MISSIONS[i]; sec.level = q.level; var tb := HBoxContainer.new(); tb.add_theme_constant_override("separation", 8); l.add_child(tb)
+	for k in G.MISSIONS.size(): if G.unlocked(k): var tbn := UI.button(tb, "MISSION %d" % (k + 1), func(): briefing(accept, k), 150); tbn.disabled = k == i
+	UI.label(l, q.title, 60, UI.LINE, true); UI.rich(l, q.text, 24); var ob := ""
+	for k in q.tasks.size(): ob += "\n%d.  %s" % [k + 1, q.tasks[k]]
+	UI.rich(l, "[color=#ffb84d]OBJECTIVES[/color]" + ob, 23); UI.rich(l, "[color=#ff6a4d]HAZARDS[/color]\n" + q.haz, 23)
+	var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 12); v.add_child(b); UI.button(b, "ACCEPT MISSION" if not G.progress.accepted or G.progress.sel != i else "UNDERSTOOD", func(): G.progress.sel = i; shut(); accept.call(), 230).grab_focus(); UI.button(b, "NOT YET", shut, 150)
 
 func choice(head: String, body: String, a: String, ca: Callable, b_: String, cb: Callable) -> void:
 	clear(); dim(.6); set_meta("esc", func(): pass); var v := panel(820, 320); UI.label(v, head, 46, UI.LINE, true); var r := UI.rich(v, body, 25); r.custom_minimum_size.x = 760; var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); v.add_child(h); UI.button(h, a, func(): shut(); ca.call(), 340); UI.button(h, b_, func(): shut(); cb.call(), 340)

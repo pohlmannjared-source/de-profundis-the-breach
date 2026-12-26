@@ -9,7 +9,7 @@ signal found_changed
 const PORT := 24640       ## UDP. The only port that matters for playing
 const FIND_PORT := 24641  ## UDP. Only used to list games by itself; joining by address does not need it
 const MAX := 4
-const VERSION := "0.5"
+const VERSION := "0.6"
 
 var on := false
 var host := false
@@ -241,9 +241,10 @@ func squad() -> Array: ## everyone still on their feet
 	return a
 
 func prey(c: Node3D) -> Node3D: ## whoever this creature can get to soonest
-	if not on: return G.player if is_instance_valid(G.player) else null
-	var b: Node3D = null; var bd := 1e9
-	for p in squad(): var d: float = p.global_position.distance_to(c.global_position); if d < bd: bd = d; b = p
+	var sv = G.level.get("survivor") if is_instance_valid(G.level) else null; var has: bool = sv != null and is_instance_valid(sv) and sv.hp > 0 and sv.found
+	if not on and not has: return G.player if is_instance_valid(G.player) else null
+	var b: Node3D = G.player if not on and is_instance_valid(G.player) and G.player.hp <= 0 else null; var bd := 1e9
+	for p in squad() + ([sv] if has else []): var d: float = p.global_position.distance_to(c.global_position); if d < bd: bd = d; b = p
 	return b
 
 func who(id: int) -> Node3D: return G.player if id == me() else mates.get(id)
@@ -270,6 +271,12 @@ func snd(n: String, p: Vector3, v: float, pi: float, d: float, u: float) -> void
 @rpc("authority", "unreliable") func _snd(n: String, p: Vector3, v: float, pi: float, d: float, u: float) -> void:
 	if is_instance_valid(G.level) and G.main.where != "title" and ResourceLoader.exists("res://assets/audio/%s.ogg" % n.get_file()): Snd.here(n, p, v, pi, d, u)
 
+## Where the survivor is, ten times a second.
+func npc(a: PackedFloat32Array) -> void: if on and host: _npc.rpc(a)
+@rpc("authority", "unreliable_ordered") func _npc(a: PackedFloat32Array) -> void:
+	var s = G.level.get("survivor") if is_instance_valid(G.level) else null
+	if s != null and is_instance_valid(s): s.feed(a)
+
 func hurt(id: int, d: float, from: Vector3, raw: bool) -> void: _hurt.rpc_id(id, d, from, raw)
 @rpc("authority", "reliable") func _hurt(d: float, from: Vector3, raw: bool) -> void: if is_instance_valid(G.player): G.player.hurt(d, from, raw)
 
@@ -278,7 +285,8 @@ func revive(id: int) -> void: _revived.rpc_id(id)
 	if is_instance_valid(G.player) and G.player.down: G.player.revive(35.0); G.player.hud.toast("%s GOT YOU UP" % roster.get(multiplayer.get_remote_sender_id(), {}).get("name", "SOMEONE"))
 
 func credit(id: int) -> void:
-	if id == me(): if is_instance_valid(G.player): G.player.stats.kills += 1
+	if id == me():
+		if is_instance_valid(G.player): G.player.stats.kills += 1
 	elif on and host and mates.has(id): _credit.rpc_id(id)
 @rpc("authority", "reliable") func _credit() -> void: if is_instance_valid(G.player): G.player.stats.kills += 1
 

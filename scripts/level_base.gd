@@ -10,12 +10,28 @@ var id := ""
 var hud: HUD
 var over := false
 var cp := 0
+var why := ""             ## reason shown on the failure screen, if not the usual one
+var cold := false         ## standing in water costs warmth here
+var warm: Array = []      ## heaters: places to dry off
+var _wt: Array = []       ## water planes: [node, half size]
 
 func setup(level: String, at: Vector3, yaw := 0.0) -> void:
 	id = level; G.level = self; add_child(L); L.build(level, self); env = L.make_env(level); var we := WorldEnvironment.new(); we.environment = env; add_child(we); G.env_quality(env); G.settings_changed.connect(_q)
 	player = Player.new(); add_child(player); player.global_position = at; player.rotation.y = yaw; hud = player.hud; player.died.connect(_dead)
 
 func _q() -> void: if env: G.env_quality(env)
+## How far below the surface this point is. 0 when dry.
+func depth_at(p: Vector3) -> float:
+	if _wt.is_empty():
+		for w in get_tree().get_nodes_in_group("water"): _wt.append([w, w.get_meta("size") * .5])
+		if _wt.is_empty(): _wt.append([null, Vector2.ZERO])
+	var b := 0.0
+	for w in _wt:
+		if w[0] == null: continue
+		var o: Vector3 = w[0].global_position
+		if absf(p.x - o.x) < w[1].x and absf(p.z - o.z) < w[1].y: b = maxf(b, o.y - p.y)
+	return maxf(0.0, b - pocket(p)) if b > 0.0 else 0.0
+func pocket(_p: Vector3) -> float: return 0.0 ## how much lower the water stands where air is trapped
 func _exit_tree() -> void: if G.settings_changed.is_connected(_q): G.settings_changed.disconnect(_q)
 static func peek(level: String, n: String) -> Vector3: ## marker position before the level is built
 	return LevelLoader.v3(JSON.parse_string(FileAccess.get_file_as_string("res://assets/levels/%s.json" % level)).marks[n].p)
@@ -71,7 +87,7 @@ func lever_tick(it: Interact, node: Node3D, from := -.75, to := .75) -> void:
 func _dead() -> void:
 	if over: return
 	over = true; hud.clear_say(); player.disarm(true); var t := create_tween(); t.set_parallel(); t.tween_property(player.head, "position:y", .28, .7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BOUNCE); t.tween_property(player.head, "rotation:z", 1.2, .7); await wait(1.0); hud.fade_out(1.2); await wait(1.4); if not is_instance_valid(self): return
-	G.main.show_dead("The whole squad stopped transmitting." if Net.on else "You stopped transmitting at -%d m." % (640 if id == "mission1" else 0))
+	G.main.show_dead(why if why != "" else "The whole squad stopped transmitting." if Net.on else "You stopped transmitting at -%d m." % G.depth(id))
 
 func retry() -> void:
 	if Net.on: Net.begin(id, cp)

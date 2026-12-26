@@ -28,9 +28,25 @@ const TOGGLES := {"nvg": ["Night vision", .7], "rebreather": ["Rebreather", 2.4]
 const DEFAULT := {"primary": "carbine", "att": {"carbine": {"optic": "reddot", "muzzle": "none", "under": "none", "light": "light"}, "shotgun": {"optic": "none", "light": "light"}, "pistol": {"muzzle": "none", "light": "light"}, "shield": {}},
 	"gear": {"mags_c": 4, "shells": 5, "mags_p": 2, "medkit": 2, "flare": 2, "chem": 4, "noisemaker": 2, "charge": 1, "battery": 1}, "armour": 1, "nvg": true, "rebreather": true}
 
+## The story so far. Missions unlock in order at the operations centre.
+const MISSIONS := [
+	{"id": "mission1", "title": "DEAD AIR", "level": 640, "tasks": ["Restore power at Generator Hall 2", "Get through Bulkhead 04", "Find Kilo's camp", "Go down their rope and recover the recorder", "Get back to the hoist"],
+		"text": "Survey Kilo went down to Level 640 nineteen days ago to put a seismic recorder in the floor of the old drill chamber. Four people. Their last transmission was eleven seconds long and nobody was speaking.\n\n[b]Get the recorder.[/b] It weighs eighteen kilos and it knows what the ground was doing when they stopped talking.", "haz": "Total darkness, dead air, methane. Hostile fauna: [b]blind[/b], hunts by sound."},
+	{"id": "mission2", "title": "BLACK WATER", "level": 780, "tasks": ["Drain a way through with the sluice gates", "Follow the tapping to Relay 7", "Bring back whoever is making it"],
+		"text": "There is tapping on the pipes at Level 780. Three, three, two. It started the night Kilo went quiet, and it has not stopped to sleep.\n\nThe pumping station down there is under water. Three sluice gates still work by hand. [b]Each one opens a road and drowns another.[/b]", "haz": "Deep, freezing water. Get dry by a heater. [b]Sound carries twice as far through water[/b], for you and for them. Rebreather strongly advised."},
+	{"id": "mission3", "title": "LOAD-BEARING", "level": 930, "tasks": ["Carry the hydraulic jacks to three failing supports", "Brace all three to release the interlock", "Find what the drill broke into", "Decide what to do about it"],
+		"text": "Level 930 is a mine held up by three steel frames, and all three are giving way. The door to the drill face will not open until they are braced.\n\nEvery shot you fire goes into the roof. [b]The ground shakes about once a minute. While it does, they are as deaf as you are.[/b] That is when you make your noise.", "haz": "Rockfall: watch for dust before the stone. Detonators may still be in the magazine off the east hall."}]
+static func depth(level: String) -> int:
+	for q in MISSIONS: if q.id == level: return q.level
+	return 0
+func unlocked(i: int) -> bool: return i == 0 or progress.get(MISSIONS[i - 1].id, false)
+func next() -> int: ## first mission not done yet
+	for i in MISSIONS.size(): if not progress[MISSIONS[i].id]: return i
+	return MISSIONS.size() - 1
+
 var appearance: Dictionary = Appearance.DEFAULT.duplicate()
 var loadout: Dictionary = DEFAULT.duplicate(true)
-var progress := {"tutorial": false, "accepted": false, "mission1": false, "deepest": 0, "runs": 0, "intro": false}
+var progress := {"tutorial": false, "accepted": false, "mission1": false, "mission2": false, "mission3": false, "sel": 0, "breach": "", "deepest": 0, "runs": 0, "intro": false}
 var settings := {"sens": 1.0, "fov": 78.0, "master": .9, "sfx": 1.0, "music": .8, "gfx": 2, "scale": 1.0, "fullscreen": true, "vsync": true, "invert": false, "subs": true, "bright": 1.0}
 var player: Node = null
 var level: Node = null
@@ -89,7 +105,7 @@ func load_save() -> void:
 	if typeof(d) != TYPE_DICTIONARY: return
 	_merge(progress, d.get("progress", {})); _merge(settings, d.get("settings", {})); _merge(loadout, d.get("loadout", {})); appearance = Appearance.clean(d.get("appearance", {}) if typeof(d.get("appearance")) == TYPE_DICTIONARY else {})
 	for g in loadout.gear: loadout.gear[g] = int(loadout.gear[g])
-	loadout.armour = int(loadout.armour); settings.gfx = int(settings.gfx)
+	progress.sel = clampi(int(progress.sel), 0, MISSIONS.size() - 1); loadout.armour = int(loadout.armour); settings.gfx = int(settings.gfx)
 	if not WEAPONS.has(loadout.primary): loadout.primary = "carbine"
 
 func _merge(a: Dictionary, b) -> void:

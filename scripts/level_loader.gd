@@ -2,7 +2,7 @@ class_name LevelLoader
 extends Node3D
 ## Builds a level from its .glb shell plus a .json layout of props, lights and markers.
 
-const HERO := ["cage", "door", "slidedoor", "walkway", "obswindow", "table", "cart", "drill", "bench", "shelf", "console", "generator", "tripod", "seat", "charttable"]
+const HERO := ["cage", "door", "slidedoor", "walkway", "obswindow", "table", "cart", "drill", "bench", "shelf", "console", "generator", "tripod", "seat", "charttable", "support", "tbm", "rockpillar", "turbine", "sluice"]
 var marks := {}
 var tags := {}           ## tag -> Array[Node3D]
 var light_groups := {}   ## group -> Array[Light3D]
@@ -17,14 +17,14 @@ func build(level: String, parent: Node3D) -> void:
 	parent.add_child(shell); shell.name = "Shell"
 	for m in shell.find_children("*", "MeshInstance3D", true, false):
 		m.visibility_range_end = 60.0 if String(m.name).begins_with("Cave") else 0.0
-	for b in shell.find_children("*", "StaticBody3D", true, false): b.set_meta("surf", "rock" if level == "mission1" else "metal" if false else "rock")
+	for b in shell.find_children("*", "StaticBody3D", true, false): b.set_meta("surf", "rock")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/levels/%s.json" % level))
 	for k in d.marks: marks[k] = v3(d.marks[k].p)
 	for p in d.props: _prop(p, parent)
 	for l in d.lights: _light(l, parent)
 	for w in d.waters:
 		var mi := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(w.s[0], w.s[1]); mi.mesh = pm
-		mi.material_override = load("res://materials/water.tres"); mi.position = v3(w.p); mi.add_to_group("water"); mi.set_meta("size", pm.size); parent.add_child(mi)
+		mi.material_override = load("res://materials/water.tres"); mi.position = v3(w.p); mi.add_to_group("water"); mi.set_meta("size", pm.size); mi.set_meta("id", w.get("id", "")); parent.add_child(mi)
 
 static func v3(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
 
@@ -66,7 +66,7 @@ func _door_collision(n: Node3D) -> void:
 
 func add_collision(n: Node3D, key: String) -> void:
 	for m in n.find_children("*", "MeshInstance3D", true, false):
-		if String(m.name).begins_with("Gate") or String(m.name) in ["Wheel", "Lever", "Lamp"]: continue
+		if String(m.name).begins_with("Gate") or String(m.name) in ["Wheel", "Lever", "Lamp", "Ram"]: continue
 		var b := StaticBody3D.new(); b.set_meta("surf", "wood" if key in ["crate", "seat", "bench"] else "metal"); var c := CollisionShape3D.new()
 		var id: String = key + "/" + String(m.name)
 		if not _cache.has(id):

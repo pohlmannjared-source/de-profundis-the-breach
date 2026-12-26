@@ -31,6 +31,13 @@ static func decal(pos: Vector3, n: Vector3, size: float, col: Color, life := 40.
 	var up := n; var x := up.cross(Vector3.UP if absf(up.y) < .95 else Vector3.RIGHT).normalized(); d.global_basis = Basis(x, up, x.cross(up)).orthonormalized().scaled(Vector3.ONE); d.rotate_object_local(Vector3.UP, randf() * TAU); d.distance_fade_enabled = true; d.distance_fade_begin = 18.0
 	d.get_tree().create_timer(life).timeout.connect(d.queue_free)
 
+## A ring spreading on water: the only thing that gives away what moves under it.
+static func ripple(pos: Vector3, big := 1.0) -> void:
+	if not is_instance_valid(G.level) or DisplayServer.get_name() == "headless": return
+	if not _m.has("ripple"):
+		var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.roughness = .1; m.albedo_color = Color(.55, .62, .60, .5); var g := GradientTexture2D.new(); var gr := Gradient.new(); gr.offsets = PackedFloat32Array([0.0, .55, .72, .80, .88, 1.0]); gr.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, .06), Color(1, 1, 1, .9), Color(1, 1, 1, .1), Color(1, 1, 1, .5), Color(1, 1, 1, 0)]); g.gradient = gr; g.fill = GradientTexture2D.FILL_RADIAL; g.fill_from = Vector2(.5, .5); g.fill_to = Vector2(1, .5); g.width = 128; g.height = 128; m.albedo_texture = g; _m["ripple"] = m
+	var q := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2.ONE; q.mesh = p; q.material_override = _m.ripple; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; G.level.add_child(q); q.global_position = pos + Vector3.UP * .012; q.scale = Vector3.ONE * .3; var t := q.create_tween(); t.set_parallel(); t.tween_property(q, "scale", Vector3.ONE * 2.6 * big, 1.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE); t.tween_property(q, "transparency", 1.0, 1.6); t.chain().tween_callback(q.queue_free)
+
 static func explosion(pos: Vector3, big := 1.0) -> void:
 	burst(pos, Vector3.UP, 26, mat("fire", Color(1, .55, .18), 4.0), .9 * big, 7.0 * big, .5, 1.0, 180.0, true); burst(pos, Vector3.UP, 40, mat("smoke", Color(.12, .11, .10, .55)), 1.3 * big, 4.0 * big, 3.2, .3, 180.0, true); burst(pos, Vector3.UP, 40, mat("spark", Color(1, .7, .3), 5.0), .03, 14.0 * big, 1.1, -9.0, 180.0)
 	var l := OmniLight3D.new(); l.light_color = Color(1, .7, .4); l.light_energy = 14 * big; l.omni_range = 16 * big; G.level.add_child(l); l.global_position = pos; var t := l.create_tween(); t.tween_property(l, "light_energy", 0.0, .5); t.tween_callback(l.queue_free)

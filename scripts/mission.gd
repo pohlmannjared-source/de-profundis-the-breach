@@ -43,7 +43,7 @@ func surface_at(_p: Vector3) -> String: return ""
 func start(c: int) -> void:
 	cp = c; dark = true; var at: Vector3 = [m0("start"), m0("pump"), m0("gen"), m0("door_in"), m0("winch"), m0("rap_bot"), m0("rap_top"), m0("station")][c]; setup("mission1", at + Vector3.UP * .05, 0.0); if Net.on: _spread(at + Vector3.UP * .05)
 	player.face([Vector3(0, 0, 30), m("quarters"), m("cr_west"), m("camp"), m("sort"), m("cradle"), m("camp"), tag("callbox").global_position][c])
-	if c > 0 and kept.has("inv"): player.inv = kept.inv.duplicate(); player.ammo = kept.ammo.duplicate(); player.battery = maxf(kept.battery, 45); player.mask_air = maxf(kept.mask, 40); player.stats = kept.stats.duplicate(); if player.inv.medkit < 1: player.inv.medkit = 1
+	if c > 0 and kept.get("level", "") == "mission1": player.inv = kept.inv.duplicate(); player.ammo = kept.ammo.duplicate(); player.battery = maxf(kept.battery, 45); player.mask_air = maxf(kept.mask, 40); player.stats = kept.stats.duplicate(); if player.inv.medkit < 1: player.inv.medkit = 1
 	var nav := NavigationRegion3D.new(); if ResourceLoader.exists("res://assets/levels/mission1_nav.res"): nav.navigation_mesh = load("res://assets/levels/mission1_nav.res")
 	add_child(nav); player.used.connect(func(w): used[w] = used.get(w, 0) + 1); G.noise.connect(_calm); Snd.bed("amb", "amb_deep", -8); L.set_group("power", false); L.set_group("wl_camp", true); L.set_group("wl_camp2", false)
 	hoist = Hoist.wrap(tag("cage_m")); blast = Bulkhead.wrap(tag("door04")); _statics()
@@ -80,7 +80,7 @@ func _cp(n: int) -> void:
 	if player.hp <= 0: # bled out, or still down: back in the fight at a checkpoint
 		var o = Net.squad().filter(func(q): return q != player); if o.size() > 0: player.global_position = o[0].global_position + Vector3.UP * .05
 		player.revive(60.0)
-	kept = {"inv": player.inv.duplicate(), "ammo": player.ammo.duplicate(), "battery": player.battery, "mask": player.mask_air, "stats": player.stats.duplicate(), "power": power}; hud.toast("CHECKPOINT")
+	kept = {"inv": player.inv.duplicate(), "ammo": player.ammo.duplicate(), "battery": player.battery, "mask": player.mask_air, "stats": player.stats.duplicate(), "power": power, "level": id}; hud.toast("CHECKPOINT")
 func _calm(_p: Vector3, r: float, s: Node) -> void: if s == player and r > 4: calm = 0.0
 
 func _statics() -> void:
@@ -197,7 +197,7 @@ func door_gate() -> String: return "" if power else "Locked. No power."
 
 func _door_setup() -> void:
 	var p := blast.global_position; Interact.make(self, p + Vector3(-.45, .28, -.5), Vector3(.7, .55, .7), "Feed snake camera", func(): snake(p + Vector3(1.4, .30, 0), p + Vector3(8, .9, .5)), .8).gate = func(): return "" if not blast.open else "Already open"
-	door_ways(blast, p + Vector3(-.55, 1.2, 0), p + Vector3(-.42, .85, .66), Vector3.RIGHT)
+	door_ways(blast, p + Vector3(-.55, 1.2, 0), p + Vector3(-.42, .85, .66), Vector3.LEFT)
 
 func _camp() -> void:
 	objective("Survey Kilo", "Search the camp."); mark(m("log2") + Vector3.UP * .4, "KILO'S LOG"); await until(func(): return anyone(func(q): return q.global_position.x > 22.5)); say("You", "Kilo's camp. One of them never left it."); ev("_lights", ["wl_camp2", true]); await until(func(): return near(m("log2"), 2.4) or near(m("rap_top"), 2.6)); await wait(1.5)
@@ -331,17 +331,20 @@ func _lever_gate() -> String:
 func _decide() -> void: ## host
 	if _lever_gate() != "": return
 	hoist.lever.enabled = false; unmark(); ev("_leave"); await wait(1.8); var left: int = int(player.inv.get(G.WEAPONS[player.slots[0]].ammo, 0))
-	G.main.show_choice("PRESS ON, OR EXTRACT?", "The gates are shut. Something is testing them.\n\nYou have the recorder, %d%% vitals, %d spare for your primary and %d trauma kits. Its log shows a second signal eight hundred metres below you. It started when Kilo's stopped." % [int(player.hp), left, player.inv.medkit], "EXTRACT WITH THE DATA", func(): ev("_go_up"), "WELD IT SHUT. GO DEEPER.", func(): ev("_go_down_deep"))
+	G.main.show_choice("PRESS ON, OR EXTRACT?", "The gates are shut. Something is testing them.\n\nYou have the recorder, %d%% vitals, %d spare for your primary and %d trauma kits. There is a second signal a hundred and forty metres below you: tapping, on the pipes. It started when Kilo's stopped. You would go on with what you are carrying now." % [int(player.hp), left, player.inv.medkit], "EXTRACT WITH THE DATA", func(): ev("_go_up"), "WELD IT SHUT. GO DEEPER.", func(): ev("_go_down_deep"))
 
 func _leave() -> void:
 	hoist.gate(false); player.god = true; Snd.bed("music", "", 0, "Music"); over = true; if player.hp <= 0: player.global_position = Vector3(0, .1, .3); player.revive(20.0)
 	if Net.client(): hud.objective("The gates are shut", "%s is deciding: extract, or go deeper." % Net.roster.get(1, {}).get("name", "The host"))
 
 func _go_up() -> void:
-	hoist.ride = true; player.riding = true; hoist.travel(40, 3.0); hud.say("Mercer", "Got you. Coming up."); await wait(5.0); hud.fade_out(2.0); await wait(2.3); G.progress.mission1 = true; G.progress.runs += 1; G.progress.deepest = maxi(int(G.progress.deepest), 640); G.save(); G.main.show_debrief("MISSION COMPLETE", "The recorder made it to the surface. Nineteen days of data. Vance hasn't stopped listening to it.", player.stats)
+	hoist.ride = true; player.riding = true; hoist.travel(40, 3.0); hud.say("Mercer", "Got you. Coming up."); await wait(5.0); hud.fade_out(2.0); await wait(2.3); G.progress.mission1 = true; G.progress.sel = G.next(); G.progress.runs += 1; G.progress.deepest = maxi(int(G.progress.deepest), 640); G.save(); G.main.show_debrief("MISSION COMPLETE", "The recorder made it to the surface. Nineteen days of data. Vance hasn't stopped listening to it.", player.stats)
 
 func _go_down_deep() -> void:
-	hoist.ride = true; player.riding = true; player.collision_mask = 0; hoist.travel(-30, 3.0); hud.say("Mercer", "That's the wrong way. Hey. That's the wrong way!"); await wait(5.5); hud.fade_out(2.0); await wait(2.4); G.progress.mission1 = true; G.progress.runs += 1; G.progress.deepest = maxi(int(G.progress.deepest), 1440); G.save(); G.main.show_debrief("STRATUM 2:  THE KARST MAZE", "The cage goes on down past the last lamp. At eleven hundred metres it gets warm. At fourteen hundred the rope runs out.\n\n[i]That's as deep as the demo goes.[/i]", player.stats)
+	hoist.ride = true; player.riding = true; player.collision_mask = 0; hoist.travel(-30, 3.0); hud.say("Mercer", "That's the wrong way. Hey. That's the wrong way!"); await wait(5.5); hud.fade_out(2.0); await wait(2.4); G.progress.mission1 = true; G.progress.sel = G.next(); G.progress.runs += 1; G.progress.deepest = maxi(int(G.progress.deepest), 640); G.save()
+	Deep.carry = {"inv": player.inv.duplicate(), "ammo": player.ammo.duplicate(), "battery": player.battery, "mask": player.mask_air, "stats": player.stats.duplicate(), "level": "mission2"}
+	if not Net.on: G.main.go("mission2")
+	elif Net.host: await wait(1.0); Net.begin("mission2", 0) # everyone is carried straight on
 
 func _physics_process(dt: float) -> void:
 	if player == null: return
