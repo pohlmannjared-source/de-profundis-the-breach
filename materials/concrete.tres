@@ -1,0 +1,24 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete_a.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete_n.png" id="t1"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete_o.png" id="t2"]
+[ext_resource type="Texture2D" path="res://assets/textures/ground_a.png" id="t3"]
+[ext_resource type="Texture2D" path="res://assets/textures/ground_n.png" id="t4"]
+[ext_resource type="Texture2D" path="res://assets/textures/ground_o.png" id="t5"]
+[ext_resource type="Texture2D" path="res://assets/textures/noisepack.png" id="t6"]
+
+[resource]
+resource_name = "concrete"
+shader = ExtResource("1")
+shader_parameter/alb = ExtResource("t0")
+shader_parameter/nrm = ExtResource("t1")
+shader_parameter/orh = ExtResource("t2")
+shader_parameter/galb = ExtResource("t3")
+shader_parameter/gnrm = ExtResource("t4")
+shader_parameter/gorh = ExtResource("t5")
+shader_parameter/noisepack = ExtResource("t6")
+shader_parameter/wet = 0.22
+shader_parameter/scale = 0.5
+shader_parameter/tint = Color(0.865, 0.865, 0.8543, 1)

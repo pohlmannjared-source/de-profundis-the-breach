@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "ballistic"
+transparency = 1
+albedo_color = Color(0.42, 0.6, 0.55, 0.16)
+metallic_specular = 0.9
+roughness = 0.08
+cull_mode = 0

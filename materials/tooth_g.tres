@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "tooth_g"
+albedo_color = Color(0.6, 0.5, 0.36, 1)
+roughness = 0.25
+metallic_specular = 0.6

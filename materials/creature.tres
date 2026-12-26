@@ -1,0 +1,25 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/creature/diffuse.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/creature/normal.png" id="t1"]
+[ext_resource type="Texture2D" path="res://assets/creature/orm.png" id="t2"]
+[ext_resource type="Texture2D" path="res://assets/creature/orm.png" id="t3"]
+
+[resource]
+resource_name = "creature"
+albedo_texture = ExtResource("t0")
+normal_texture = ExtResource("t1")
+roughness_texture = ExtResource("t2")
+ao_texture = ExtResource("t3")
+normal_enabled = true
+roughness_texture_channel = 1
+ao_enabled = true
+ao_texture_channel = 0
+ao_light_affect = 0.4
+albedo_color = Color(0.80, 0.77, 0.75, 1)
+metallic_specular = 0.55
+subsurf_scatter_enabled = true
+subsurf_scatter_strength = 0.18
+subsurf_scatter_skin_mode = true
+rim_enabled = true
+rim = 0.2

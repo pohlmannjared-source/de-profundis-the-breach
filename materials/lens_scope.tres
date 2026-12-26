@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/reticle.gdshader" id="1"]
+
+[resource]
+resource_name = "lens_scope"
+shader = ExtResource("1")
+shader_parameter/kind = 1

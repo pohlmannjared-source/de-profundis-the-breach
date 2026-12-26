@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/tread.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/tread_n.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/textures/tread_h.png" id="t1"]
+[ext_resource type="Texture2D" path="res://assets/textures/noisepack.png" id="t2"]
+
+[resource]
+resource_name = "tread"
+shader = ExtResource("1")
+shader_parameter/tread_n = ExtResource("t0")
+shader_parameter/tread_h = ExtResource("t1")
+shader_parameter/noisepack = ExtResource("t2")

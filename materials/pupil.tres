@@ -1,0 +1,6 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "pupil"
+albedo_color = Color(0.01, 0.01, 0.01, 1)
+roughness = 0.04

@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/cloth.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/fabric_n.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/textures/noisepack.png" id="t1"]
+
+[resource]
+resource_name = "opweb"
+shader = ExtResource("1")
+shader_parameter/fabric_n = ExtResource("t0")
+shader_parameter/noisepack = ExtResource("t1")
+shader_parameter/col = Color(0.2209, 0.2294, 0.1756, 1)
+shader_parameter/scale = 16.0
+shader_parameter/weave = 0.8
+shader_parameter/dirt = 0.3

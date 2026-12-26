@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "opglow"
+albedo_color = Color(0.02, 0.02, 0.02, 1)
+roughness = 0.3
+emission_enabled = true
+emission = Color(1, 0.45, 0.08, 1)
+emission_energy_multiplier = 2.2

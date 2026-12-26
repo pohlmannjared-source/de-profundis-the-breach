@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/worn.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/noisepack.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/textures/detail_n.png" id="t1"]
+
+[resource]
+resource_name = "teal"
+shader = ExtResource("1")
+shader_parameter/noisepack = ExtResource("t0")
+shader_parameter/detail_n = ExtResource("t1")
+shader_parameter/paint = Color(0.2348, 0.3492, 0.3458, 1)
+shader_parameter/rust = 0.36
+shader_parameter/wear = 1.0
+shader_parameter/rough = 0.5
+shader_parameter/metal = 0.0
+shader_parameter/scale = 1.0

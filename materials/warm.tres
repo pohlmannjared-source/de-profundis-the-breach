@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "warm"
+albedo_color = Color(0.02, 0.02, 0.02, 1)
+roughness = 0.3
+emission_enabled = true
+emission = Color(1, 0.72, 0.45, 1)
+emission_energy_multiplier = 6.0

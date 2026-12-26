@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/detail_n.png" id="t0"]
+
+[resource]
+resource_name = "skinh"
+normal_texture = ExtResource("t0")
+albedo_color = Color(0.72, 0.52, 0.42, 1)
+roughness = 0.48
+metallic_specular = 0.45
+normal_enabled = true
+normal_scale = 0.35
+uv1_triplanar = true
+uv1_scale = Vector3(9, 9, 9)
+subsurf_scatter_enabled = true
+subsurf_scatter_strength = 0.2
+subsurf_scatter_skin_mode = true

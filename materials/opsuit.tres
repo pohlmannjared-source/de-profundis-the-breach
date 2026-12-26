@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/suit.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/operator/suit_n.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/operator/suit_ao.png" id="t1"]
+[ext_resource type="Texture2D" path="res://assets/operator/suit_p1.png" id="t2"]
+[ext_resource type="Texture2D" path="res://assets/operator/suit_p2.png" id="t3"]
+[ext_resource type="Texture2D" path="res://assets/textures/noisepack.png" id="t4"]
+[ext_resource type="Texture2D" path="res://assets/textures/fabric_n.png" id="t5"]
+
+[resource]
+resource_name = "opsuit"
+shader = ExtResource("1")
+shader_parameter/nrm = ExtResource("t0")
+shader_parameter/ao = ExtResource("t1")
+shader_parameter/p1 = ExtResource("t2")
+shader_parameter/p2 = ExtResource("t3")
+shader_parameter/noisepack = ExtResource("t4")
+shader_parameter/fabric_n = ExtResource("t5")
