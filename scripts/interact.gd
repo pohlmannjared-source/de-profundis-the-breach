@@ -14,6 +14,7 @@ var one_shot := false
 var busy := ""             ## what the player is told while holding, e.g. "Restoring power"
 var silent := false       ## true when the action makes its own sound
 var key := ""             ## set when the whole squad shares this one: the host carries it out
+var says: Callable        ## a prompt that changes with the situation
 var gate: Callable        ## returns "" when usable, or the reason it is not
 
 static func make(parent: Node, pos: Vector3, size: Vector3, text: String, cb: Callable, hold_t := 0.0, once := false) -> Interact:
@@ -22,6 +23,7 @@ static func make(parent: Node, pos: Vector3, size: Vector3, text: String, cb: Ca
 
 const DOING := {"Restore": "Restoring", "Start": "Starting", "Feed": "Feeding", "Turn": "Turning", "Set": "Setting", "Clip": "Clipping", "Call": "Calling", "Pick": "Picking", "Deploy": "Deploying", "Take": "Taking"}
 
+func text() -> String: return says.call() if says.is_valid() else prompt
 func busy_text() -> String:
 	if busy != "": return busy
 	var w := prompt.get_slice(" ", 0); return prompt.replace(w, DOING.get(w, w)).split(" (")[0].replace(" and climb", "")

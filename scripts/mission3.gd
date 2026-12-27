@@ -20,7 +20,7 @@ var box_i: Interact
 var leave_i: Interact
 
 func events() -> Array: return super() + ["_load", "_set_jack", "_stroke", "_tremor", "_rocks", "_roof", "_vent_open", "_got_caps", "_choice", "_blast_all", "_too_late"]
-func requests() -> Array: return ["_ask_put"]
+func requests() -> Array: return super() + ["_ask_put"]
 func braced() -> int: return strokes.filter(func(x): return x >= 3).size()
 
 func start(c: int) -> void:
@@ -54,7 +54,7 @@ func _cp(n: int) -> void:
 	if n in [1, 2, 3]: var b := 9e9; for i in 3: var d := m(["b1", "b2", "b3"][i]).distance_to(player.global_position); if d < b: b = d; kept.at = ["a1", "c1", "d1"][i]
 
 func _papers() -> void:
-	_supplies(["am1", "am2", "am3", "am4", "am5", "am6", "am7", "am8", "am9"], ["med1", "med2", "med3", "med4", "med5"], ["bat1", "bat2", "bat3"])
+	_supplies(["am1", "am2", "am3", "am4", "am5", "am6", "am7", "am8", "am9"], ["med1", "med2", "med3", "med4", "med5"], ["bat1", "bat2", "bat3"]); pistol_ammo(["am1", "am3", "med2", "am6", "am8"]); noisemakers(["med1", "am4", "med3", "am7", "am9"]); salvage()
 	doc(m("log1"), "Ground control stores, sign-out sheet", "3 x hydraulic jack, 22 kg. [b]Return clean.[/b]\n\nThree frames are carrying this level: Hall 1, Hall 2 west, Hall 3 east. Interlock on the drill incline stays shut until all three read load.\n\nPump on the shake. You can hear yourself think, and nothing else can hear you.")
 	doc(m("log2"), "Crew mess, pinned to the wall", "TREMOR LOG\nevery 60 s, give or take\n14 s long\n\nIt never used to have a period. Rock doesn't have a [i]period[/i].")
 	doc(m("log3"), "Crew mess, letter home", "They lie down when it shakes. I have watched them. They put their heads against the floor.\n\nI used to think they were frightened.\n\nI think they are [i]listening to it[/i].")
@@ -144,8 +144,14 @@ func _stone(top: Vector3, p: Vector3, warn: float) -> void:
 
 func _strain(p: Vector3, r: float, _s: Node) -> void: ## host: gunfire and charges go into the roof
 	if p.y < -6 or over or r < 40.0 or cp >= 4: return
-	roof = minf(100.0, roof + (45.0 if r > 85.0 else 6.5 if r > 55 else 4.0)); if roof < 100.0: return
+	roof = minf(100.0, roof + (45.0 if r > 92.0 else 11.0 if r > 85.0 else 9.0 if r > 76.0 else 6.5 if r > 55 else 4.0)); if roof < 100.0: return
 	roof = 35.0; ev("_shake", [2.2]); Snd.at("rumble", p, 4, 1, 90, 12); toast("THE ROOF IS COMING IN"); for z in 4: _fall(3); await wait(.7)
+
+## A grenade does not wait for the meter: some of the ceiling comes down there and then.
+func on_blast(p: Vector3) -> void:
+	if over: return
+	var a := []; for i in 5: a.append(p + Vector3(randf_range(-3.5, 3.5), .3, randf_range(-3.5, 3.5)))
+	ev("_rocks", [a, .5])
 
 func _roof(v: float) -> void: roof = v
 
@@ -182,7 +188,7 @@ func _choice(b: String) -> void:
 func _arrive() -> void:
 	objective("Load-Bearing", "Ride the hoist down to Level 930.")
 	await _ride_down([["Mercer", "Nine-thirty. Watch your head. I mean that, the roof's been coming down since March."], ["Vance", "Three frames are holding that level up. Brace them and the interlock on the drill incline will let go."], ["Vance", "The ground shakes about once a minute. Lund says the timing is too good."]], "You're down. If the roof comes in I can't dig you out, so don't let it.")
-	objective("Ground control stores", "Three hydraulic jacks, just south of the station."); mark(m("store") + Vector3.UP * 1.3, "STORES"); _wander(m("a1"), 5.0); _pack("a2", 3, Creature.DORMANT); _wander(m("a4"), 4.0).st = Creature.DORMANT; popped["b1"] = 1
+	objective("Ground control stores", "Three hydraulic jacks, just south of the station."); mark(m("store") + Vector3.UP * 1.3, "STORES"); _wander(m("a1"), 5.0); _pack("a2", 2, Creature.DORMANT); popped["b1"] = 1
 	await until(func(): return near(m("store"), 4.0) or who.values().any(func(x): return x > 0)); say("You", "Three jacks. Twenty-two kilos each. One at a time, then."); _props()
 
 func _props() -> void:
@@ -199,7 +205,7 @@ func _props() -> void:
 			await get_tree().physics_frame; _wake_halls(); if over: return
 		if braced() > had: had = braced(); await wait(1.2); save_cp(had); _braced_one(had)
 	if over: return
-	ev("_mark", [[]]); say("You", "That's all three. Something heavy just let go of that door."); objective("The interlock", "The bulkhead at the head of the drill incline is released.\nIt is in the middle passage, between Hall 2 and Hall 3."); mark(m("dout") + Vector3.UP * 1.3, "BULKHEAD"); popped["b3"] = 1; _pack("e1", 3); _wander(m("e2"), 4.0)
+	ev("_mark", [[]]); say("You", "That's all three. Something heavy just let go of that door."); objective("The interlock", "The bulkhead at the head of the drill incline is released.\nIt is in the middle passage, between Hall 2 and Hall 3."); mark(m("dout") + Vector3.UP * 1.3, "BULKHEAD"); popped["b3"] = 1; _pack("e1", 2); _wander(m("e2"), 4.0)
 	await until(func(): return blast.open); objective("The drill face", "Down the incline."); mark(m("cav") + Vector3.UP * 1.4, "DRILL CAVERN"); await until(func(): return near(m("cav"), 5.0)); save_cp(4); _face()
 
 func _braced_one(n: int) -> void: ## the frame groans as it takes the weight, and that carries
@@ -210,13 +216,13 @@ func _braced_one(n: int) -> void: ## the frame groans as it takes the weight, an
 	await wait(3.0); _rouse([["a4", "a5"], ["c2", "c5"], ["d2", "d5"]][i], m("b%d" % (i + 1)))
 
 func _wake_halls() -> void: ## each hall fills the first time somebody comes near
-	if not popped.has("b2") and near(m("h2"), 9.0): popped["b2"] = 1; _wander(m("c1"), 5.0); _pack("c2", 3, Creature.DORMANT); _wander(m("c3"), 4.0).st = Creature.DORMANT; _pack("c4", 2); if Net.size > 1: _wander(m("c2"), 5.0)
-	if not popped.has("b3") and near(m("h3"), 9.0): popped["b3"] = 1; _wander(m("d1"), 5.0); _pack("d2", 3); _wander(m("d3"), 4.0).st = Creature.DORMANT; _pack("d4", 2, Creature.DORMANT); if Net.size > 1: _wander(m("d2"), 5.0)
+	if not popped.has("b2") and near(m("h2"), 9.0): popped["b2"] = 1; _wander(m("c1"), 5.0); _pack("c2", 3, Creature.DORMANT); _wander(m("c3"), 4.0).st = Creature.DORMANT; if Net.size > 2: _wander(m("c2"), 5.0)
+	if not popped.has("b3") and near(m("h3"), 9.0): popped["b3"] = 1; _wander(m("d1"), 5.0); _pack("d2", 2); _wander(m("d3"), 4.0).st = Creature.DORMANT; if Net.size > 2: _wander(m("d2"), 5.0)
 	if not popped.has("mid") and near(m("mid"), 9.0): popped["mid"] = 1; _pack("e1", 2)
 	if not popped.has("b1") and near(m("h1"), 12.0): popped["b1"] = 1; _pack("a2", 2)
 
 func _face() -> void:
-	_cull(3); _wander(m("f1"), 5.0).st = Creature.DORMANT; _pack("f2", 3, Creature.DORMANT); _wander(m("f4"), 5.0); _pack("f5", 2); _wander(m("f3"), 4.0).st = Creature.DORMANT
+	_cull(2); _wander(m("f1"), 5.0).st = Creature.DORMANT; _pack("f2", 3, Creature.DORMANT); _wander(m("f4"), 5.0)
 	say("You", "So that's the drill. That is a very big drill."); objective("The breach", "The machine broke into something.\nSee what is on the other side."); mark(m("edge") + Vector3.UP * 1.2, "BREACH"); await until(func(): return near(m("edge"), 3.4) or breach != "")
 	if breach == "":
 		say("You", "No bottom. There's warm air coming up. It comes up, and then it goes back down."); await wait(4.0); Snd.at("tapping", m("edge") + Vector3(3, -9, 4), 3, .8, 70, 12); await wait(4.0); say("Vance", "...hear you. Do you... the box. If you can close it, close it. If there's anyone below it, you'll... your decision.")
@@ -252,9 +258,9 @@ func _too_late() -> void: ## the way back is rock now, whoever is still behind t
 	for q in get_tree().get_nodes_in_group("creature"): if not q.puppet and q.global_position.z > 85.0: q.queue_free()
 
 func _last_leg() -> void:
-	_cull(2); if breach == "sealed": say("You", "It's shut. Whatever was down there can stay there."); say("Vance", "Anyone who was down there, too.")
+	_cull(1); if breach == "sealed": say("You", "It's shut. Whatever was down there can stay there."); say("Vance", "Anyone who was down there, too.")
 	else: say("You", "It's still open. God help whoever has to go down it."); say("Vance", "That will be us.")
-	objective("Back to the hoist", "Through Hall 3 and Hall 1. Call the cage from the box by the shaft."); mark(m("h3") + Vector3.UP * 1.3, "HALL 3"); _wander(m("d5"), 5.0); _pack("d1", 3); await until(func(): return near(m("h3"), 8.0)); _wander(m("a5"), 4.0); _pack("a2", 3); _wander(m("a1"), 5.0); if breach == "open": _wander(m("d2"), 3.0)
+	objective("Back to the hoist", "Through Hall 3 and Hall 1. Call the cage from the box by the shaft."); mark(m("h3") + Vector3.UP * 1.3, "HALL 3"); _wander(m("d5"), 5.0); _pack("d1", 2); await until(func(): return near(m("h3"), 8.0)); _pack("a2", 2); _wander(m("a1"), 5.0); if breach == "open": _wander(m("d2"), 3.0)
 	mark(tag("callbox").global_position + Vector3(-.3, .5, 0), "CALL BOX")
 
 func _call_gate() -> String: return "" if cp >= 6 else "Not until the breach is dealt with"
@@ -265,4 +271,4 @@ func _decide() -> void:
 	hoist.lever.enabled = false; unmark(); ev("_leave"); await wait(1.2); ev("_go_up")
 func _leave() -> void: super(); hud.objective("The gates are shut", "Going up.")
 func _go_up() -> void:
-	G.progress.breach = breach; hud.say("Mercer", "I've got you. Eyes shut, it's sunny up here."); _end_up("MISSION COMPLETE", "The breach at Level 930 is under eleven thousand tonnes of rock. The tremors have not stopped. They have moved." if breach == "sealed" else "The transponder fell for four minutes before it hit anything. It is still transmitting. It is not lying still.")
+	G.progress.breach = breach; hud.say("Mercer", "I've got you. Eyes shut, it's sunny up here."); _end_up("MISSION COMPLETE", "The breach at Level 930 is under eleven thousand tonnes of rock. The tremors have not stopped. They have moved." if breach == "sealed" else "The transponder fell for a long time before it hit anything. Then something picked it up and carried it indoors.")

@@ -4,6 +4,7 @@ var where := ""
 var lv: Node3D
 var menus := Menus.new()
 var paused_by_menu := false
+var inspector: Inspector = null
 
 func _ready() -> void:
 	G.main = self; process_mode = Node.PROCESS_MODE_ALWAYS; add_child(menus); menus.closed.connect(_menu_closed); G.apply_settings(); Net.failed.connect(_net_lost)
@@ -16,12 +17,11 @@ func _ready() -> void:
 func go(w: String, cp := 0) -> void:
 	get_tree().paused = false; menus.clear()
 	if lv: lv.queue_free(); lv = null; G.level = null; G.player = null; await get_tree().process_frame; await get_tree().process_frame
-	Snd.stop_all(.6); Snd.muffle(0); where = w; lv = {"title": TitleScene, "hub": Hub, "tutorial": Tutorial, "mission1": Mission, "mission2": Mission2, "mission3": Mission3}[w].new(); lv.process_mode = Node.PROCESS_MODE_PAUSABLE; add_child(lv); G.level = lv; lv.start(cp)
+	Snd.stop_all(.6); Snd.muffle(0); where = w; lv = {"title": TitleScene, "hub": Hub, "tutorial": Tutorial, "mission1": Mission, "mission2": Mission2, "mission3": Mission3, "mission4": Mission4}[w].new(); lv.process_mode = Node.PROCESS_MODE_PAUSABLE; add_child(lv); G.level = lv; lv.start(cp)
 	if w == "title":
-		if Net.on: menus.coop()
-		else: menus.title()
+		menus.title()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	else: _grab()
+	else: Net.look(false); _grab()
 
 func _grab() -> void: if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func _net_lost(why: String) -> void: ## back to the title with the reason, wherever we were
@@ -40,16 +40,21 @@ func _menu_closed() -> void:
 func unpause() -> void: menus.clear(); _menu_closed()
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("pause") and where != "title" and not get_tree().paused and lv and not lv.over and menus.root.get_child_count() == 0: _open(); menus.pause()
+	if inspector == null and e.is_action_pressed("pause") and where != "title" and not get_tree().paused and lv and not lv.over and menus.root.get_child_count() == 0: _open(); menus.pause()
+
+func inspect() -> void: menus.clear(); inspector = Inspector.new(); add_child(inspector); inspector.open("mission1")
+func _input(e: InputEvent) -> void: ## F8 while playing alone: step out and look around
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F8 and inspector == null and not Net.on and where not in ["", "title"] and is_instance_valid(G.player) and not get_tree().paused and not lv.over and not G.player.down:
+		get_viewport().set_input_as_handled(); inspector = Inspector.new(); add_child(inspector); inspector.step_out()
 
 func _notification(n: int) -> void:
-	if n == NOTIFICATION_APPLICATION_FOCUS_OUT and OS.get_cmdline_user_args().is_empty() and not Net.on and where not in ["", "title"] and lv and not get_tree().paused and not lv.over: _open(); menus.pause()
+	if n == NOTIFICATION_APPLICATION_FOCUS_OUT and inspector == null and OS.get_cmdline_user_args().is_empty() and not Net.on and where not in ["", "title"] and lv and not get_tree().paused and not lv.over: _open(); menus.pause()
 	if n == NOTIFICATION_WM_CLOSE_REQUEST: G.save()
 
 func show_doc(h: String, b: String) -> void: _open(); menus.document(h, b)
-func show_brief(cb: Callable) -> void: _open(); menus.briefing(cb)
+func show_brief(cb: Callable, only := -1) -> void: _open(); menus.briefing(cb, -1, only)
 func show_dead(why: String) -> void: _open(); menus.dead(why)
-func show_debrief(h: String, b: String, s: Dictionary) -> void: _open(); menus.debrief(h, b, s, func(): go("hub") if not Net.on else go("title"))
+func show_debrief(h: String, b: String, s: Dictionary) -> void: b += Salvage.bank(G.player); _open(); menus.debrief(h, b, s, func(): go("hub"))
 func show_choice(h: String, b: String, a: String, ca: Callable, c: String, cc: Callable) -> void: _open(); menus.choice(h, b, a, ca, c, cc)
 func show_operator(cb: Callable) -> void:
 	if where != "title": _open()
@@ -63,3 +68,6 @@ func _operator_done(cb: Callable) -> void:
 func show_loadout(cb: Callable) -> void:
 	if where == "title": menus.visible = false; var w := LoadoutUI.new(); add_child(w); w.closed.connect(func(): menus.visible = true; if cb.is_valid(): cb.call()); return
 	_open(); var u := LoadoutUI.new(); add_child(u); u.closed.connect(func(): _menu_closed(); if is_instance_valid(G.player): G.player.equip(G.loadout); G.player.disarm(where == "hub"); if cb.is_valid(): cb.call())
+
+func show_desk(u: CanvasLayer, cb: Callable) -> void: ## Okafor's counter, the fitting station
+	_open(); add_child(u); u.closed.connect(func(): _menu_closed(); if cb.is_valid(): cb.call())

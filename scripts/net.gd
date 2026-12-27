@@ -9,13 +9,14 @@ signal found_changed
 const PORT := 24640       ## UDP. The only port that matters for playing
 const FIND_PORT := 24641  ## UDP. Only used to list games by itself; joining by address does not need it
 const MAX := 4
-const VERSION := "0.6"
+const VERSION := "0.9.2"
 
 var on := false
 var host := false
 var roster := {}          ## peer id -> {name, app, load, ready}
 var mates := {}           ## peer id -> Squadmate, while a level is running
 var actor := 1            ## who triggered the action being run right now
+var diff := 0             ## how hard the host has made it, for those who joined
 var echo := false         ## true while carrying out something every machine does for itself
 var found := {}           ## address -> {name, n, t}
 var size := 1             ## squad size when the mission started; difficulty is set from this
@@ -88,20 +89,20 @@ func _on_joined() -> void: _joining = 0.0; _hello.rpc_id(1, VERSION, card())
 	var id := multiplayer.get_remote_sender_id()
 	var why := ""
 	if v != VERSION: why = "The host has version %s and you have %s. Everyone needs the same download." % [VERSION, v]
-	elif G.main.where != "title": why = "That squad is already underground. Join when they are back in the lobby."
+	elif G.main.where != "hub" or G.level.get("going"): why = "That squad is already underground. Join when they are back at the operations centre."
 	elif roster.size() >= MAX: why = "That squad is full."
 	if why != "":
 		_refused.rpc_id(id, why); await get_tree().create_timer(.6).timeout
 		if on and multiplayer.get_peers().has(id): multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
-	roster[id] = _tidy(c); _push()
+	roster[id] = _tidy(c); _push(); _go.rpc_id(id, "hub", 0, roster.size(), Salvage.roll, int(G.progress.diff))
 
 @rpc("authority", "reliable") func _refused(why: String) -> void: _end(why)
 
 func _tidy(c: Dictionary) -> Dictionary: ## never trust what another machine sends
 	var app := Appearance.clean(Appearance.decode(str(c.get("app", ""))))
 	var ld: Dictionary = c.get("load", {}) if typeof(c.get("load")) == TYPE_DICTIONARY else {}
-	var pr: String = str(ld.get("primary", "carbine")); if pr not in ["carbine", "shotgun", "shield"]: pr = "carbine"
+	var pr: String = str(ld.get("primary", "carbine")); if pr not in G.PRIMARIES: pr = "carbine"
 	var at := G.DEFAULT.att.duplicate(true)
 	if typeof(ld.get("att")) == TYPE_DICTIONARY:
 		for w in at:
@@ -114,11 +115,28 @@ func _push() -> void: ## host: settle colours so no two operators share one, the
 	var taken := []
 	for id in roster:
 		var a := Appearance.decode(roster[id].app); a.accent = Appearance.distinct_accent(a.accent, taken); taken.append(a.accent); roster[id].app = Appearance.encode(a)
-	_roster.rpc(roster); changed.emit()
+	_roster.rpc(roster); changed.emit(); sync_mates()
 
-@rpc("authority", "reliable") func _roster(r: Dictionary) -> void: roster = r; changed.emit()
+@rpc("authority", "reliable") func _roster(r: Dictionary) -> void: roster = r; changed.emit(); sync_mates()
 
-func update_card(ready: bool) -> void: ## after changing kit or looks in the lobby
+## In the operations centre people come and go, and change what they wear.
+func sync_mates() -> void:
+	if not on or G.main.where != "hub" or not is_instance_valid(G.level) or not G.level.get("up"): return
+	for id in roster:
+		if id == me(): continue
+		var m = mates.get(id); var o := Transform3D.IDENTITY; var had := is_instance_valid(m) if m != null else false
+		if had:
+			if m.card.app == roster[id].app and str(m.card.load) == str(roster[id].load): m.card = roster[id]; continue
+			o = m.global_transform; m.queue_free()
+		elif is_instance_valid(G.player): G.player.hud.toast("%s IS HERE" % roster[id].name)
+		_add_mate(id); if had: mates[id].global_transform = o
+
+func _add_mate(id: int) -> void: var s := Squadmate.new(); s.id = id; s.card = roster[id]; G.level.add_child(s); mates[id] = s; s.global_position = G.player.global_position
+
+## Which place this machine is in, so nobody is drawn walking through a level they are not on.
+func place() -> int: return 1 if G.main.where == "hub" else 2 + int(G.main.where.right(1)) if G.main.where.begins_with("mission") else 0
+
+func update_card(ready := false) -> void: ## after changing kit or looks
 	if not on: return
 	var c := card(); c.ready = ready
 	if host: roster[1] = c; _push()
@@ -126,7 +144,7 @@ func update_card(ready: bool) -> void: ## after changing kit or looks in the lob
 
 @rpc("any_peer", "reliable") func _card(c: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if host and roster.has(id) and G.main.where == "title": roster[id] = _tidy(c); _push()
+	if host and roster.has(id) and G.main.where == "hub": roster[id] = _tidy(c); _push()
 
 func _on_gone(id: int) -> void:
 	var n: String = roster.get(id, {}).get("name", "")
@@ -177,22 +195,22 @@ func _find(dt: float) -> void:
 
 # ------------------------------------------------------------------ starting a level together
 func begin(level: String, cp: int) -> void:
-	if host: size = roster.size(); _loaded = {}; _go.rpc(level, cp, size); G.main.go(level, cp)
+	if host: size = roster.size(); _loaded = {}; _go.rpc(level, cp, size, Salvage.roll, int(G.progress.diff)); G.main.go(level, cp)
 
-@rpc("authority", "reliable") func _go(level: String, cp: int, n: int) -> void: size = n; G.main.go(level, cp)
+@rpc("authority", "reliable") func _go(level: String, cp: int, n: int, roll: int, d: int) -> void: size = n; diff = d; Salvage.roll = roll; G.main.go(level, cp)
 
-func to_lobby() -> void: if host: _lobby.rpc(); G.main.go("title")
-@rpc("authority", "reliable") func _lobby() -> void: G.main.go("title")
 
 func level_ready() -> void: ## called once this machine's level stands
 	if not on: return
 	mates = {}; _puppets = {}; _seq = 0
 	for id in roster:
-		if id != me(): var s := Squadmate.new(); s.id = id; s.card = roster[id]; G.level.add_child(s); mates[id] = s; s.global_position = G.player.global_position
+		if id != me(): _add_mate(id)
 	if host: _loaded[1] = true
 	else: _is_loaded.rpc_id(1)
 
-@rpc("any_peer", "reliable") func _is_loaded() -> void: _loaded[multiplayer.get_remote_sender_id()] = true
+@rpc("any_peer", "reliable") func _is_loaded() -> void:
+	_loaded[multiplayer.get_remote_sender_id()] = true
+	if host and is_instance_valid(G.level) and G.level.has_method("welcome"): G.level.welcome() # tell whoever has just walked in what is going on
 
 func everyone_ready() -> void: ## host: hold the story until the slowest PC is in
 	var t := 0.0
@@ -237,13 +255,13 @@ func give(id: int, what: String, n: int) -> void: ## add to (or take from) someo
 func squad() -> Array: ## everyone still on their feet
 	var a := []
 	if is_instance_valid(G.player) and G.player.hp > 0: a.append(G.player)
-	for m in mates.values(): if is_instance_valid(m) and m.hp > 0: a.append(m)
+	for m in mates.values(): if is_instance_valid(m) and m.hp > 0 and m.here: a.append(m)
 	return a
 
 func prey(c: Node3D) -> Node3D: ## whoever this creature can get to soonest
 	var sv = G.level.get("survivor") if is_instance_valid(G.level) else null; var has: bool = sv != null and is_instance_valid(sv) and sv.hp > 0 and sv.found
-	if not on and not has: return G.player if is_instance_valid(G.player) else null
-	var b: Node3D = G.player if not on and is_instance_valid(G.player) and G.player.hp <= 0 else null; var bd := 1e9
+	if not on and not has: return G.player if is_instance_valid(G.player) and not G.player.down else null
+	var b: Node3D = G.player if not on and is_instance_valid(G.player) and G.player.hp <= 0 and not G.player.down else null; var bd := 1e9
 	for p in squad() + ([sv] if has else []): var d: float = p.global_position.distance_to(c.global_position); if d < bd: bd = d; b = p
 	return b
 
@@ -256,11 +274,12 @@ func who(id: int) -> Node3D: return G.player if id == me() else mates.get(id)
 func shot(w: String, sup: bool, hit: Vector3, surf: String) -> void: if on: _shot.rpc(w, sup, hit, surf)
 @rpc("any_peer", "unreliable") func _shot(w: String, sup: bool, hit: Vector3, surf: String) -> void:
 	var m = mates.get(multiplayer.get_remote_sender_id())
-	if m and is_instance_valid(m) and G.WEAPONS.has(w) and w != "shield": m.shoot(w, sup, hit, surf)
+	if m and is_instance_valid(m) and G.WEAPONS.has(w) and w not in ["shield", "axe"]: m.shoot(w, sup, hit, surf)
 
 func toss(kind: String, p: Vector3, v: Vector3, av: Vector3) -> void: if on: _toss.rpc(kind, p, v, av)
 @rpc("any_peer", "reliable") func _toss(kind: String, p: Vector3, v: Vector3, av: Vector3) -> void:
-	if kind in ["noisemaker", "flare", "chem"] and is_instance_valid(G.level) and mates.has(multiplayer.get_remote_sender_id()): var t := Throwable.new(); t.kind = kind; G.level.add_child(t); t.global_position = p; t.linear_velocity = v; t.angular_velocity = av
+	if kind == "mine" and is_instance_valid(G.level) and mates.has(multiplayer.get_remote_sender_id()): Mine.lay(p, av, v.z, "mine_%d_%d" % [int(v.x), int(v.y)]); return
+	if kind in ["noisemaker", "flare", "chem", "frag"] and is_instance_valid(G.level) and mates.has(multiplayer.get_remote_sender_id()): var t := Throwable.new(); t.kind = kind; t.by = multiplayer.get_remote_sender_id(); G.level.add_child(t); t.global_position = p; t.linear_velocity = v; t.angular_velocity = av
 
 func noise(p: Vector3, r: float) -> void: _noise.rpc_id(1, p, r)
 @rpc("any_peer", "unreliable") func _noise(p: Vector3, r: float) -> void:
@@ -291,7 +310,7 @@ func credit(id: int) -> void:
 @rpc("authority", "reliable") func _credit() -> void: if is_instance_valid(G.player): G.player.stats.kills += 1
 
 func wipe_check() -> void: ## host: is anyone left standing?
-	if on and host and is_instance_valid(G.level) and G.level.has_method("events") and not G.level.over and _loaded.size() >= roster.size() and squad().is_empty(): G.level.ev("_wipe")
+	if on and host and is_instance_valid(G.level) and G.level.has_method("events") and not G.level.over and _loaded.size() >= roster.size() and squad().is_empty() and not (is_instance_valid(G.player) and G.player.can_rise()) and not mates.values().any(func(q): return is_instance_valid(q) and q.here and q.flags & 16384): G.level.ev("_wipe")
 
 # ------------------------------------------------------------------ creatures
 func new_id() -> int: _next_id += 1; return _next_id
@@ -300,7 +319,7 @@ func send_creatures() -> void:
 	var a := PackedFloat32Array()
 	var sq := squad()
 	for c in get_tree().get_nodes_in_group("creature_net"):
-		if (_seq + c.nid) % 10 != 0 and not sq.any(func(q): return q.global_position.distance_squared_to(c.global_position) < 1300.0): continue # far from everyone: a word now and then will do
+		if (_seq + c.nid) % 10 != 0 and (c.drowsy and c.stir < .03 or not sq.any(func(q): return q.global_position.distance_squared_to(c.global_position) < 1300.0)): continue # far from everyone: a word now and then will do
 		if not c.alive and c.rig.dead >= 1.0:
 			c.sent_dead += 1
 			if c.sent_dead > 30: continue
@@ -325,7 +344,16 @@ func creature_hit(id: int, d: float, p: Vector3, dir: Vector3, head: bool, stun:
 @rpc("any_peer", "reliable") func _chit(id: int, d: float, p: Vector3, dir: Vector3, head: bool, stun: float) -> void:
 	if not host: return
 	for c in get_tree().get_nodes_in_group("creature"):
-		if c.nid == id: c.by = multiplayer.get_remote_sender_id(); c.take(clampf(d, 0, 80), p, dir, head); if stun > 0: c.stagger(minf(stun, 1.5), dir)
+		if c.nid == id: c.by = multiplayer.get_remote_sender_id(); c.take(clampf(d, 0, 100), p, dir, head); if stun > 0: c.stagger(minf(stun, 1.5), dir)
+
+func chop(id: int, p: Vector3, dir: Vector3) -> void: _chop.rpc_id(1, id, p, dir)
+@rpc("any_peer", "reliable") func _chop(id: int, p: Vector3, dir: Vector3) -> void:
+	if not host: return
+	for c in get_tree().get_nodes_in_group("creature"): if c.nid == id: c.by = multiplayer.get_remote_sender_id(); c.chop(p, dir)
+
+## Host: a mine went off. Everyone sees the same one do it.
+func zap(k: String) -> void: if on and host: _zap.rpc(k)
+@rpc("authority", "reliable") func _zap(k: String) -> void: for q in get_tree().get_nodes_in_group("mine"): if q.key == k: q.fire()
 
 func _process(dt: float) -> void:
 	_find(dt)

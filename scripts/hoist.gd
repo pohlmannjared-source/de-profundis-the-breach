@@ -11,11 +11,16 @@ var want := 0.0
 var goal := 0.0
 var snd: AudioStreamPlayer3D
 var ride := true
+var cables: Node3D
+var top := INF             ## where the ropes go into the roof above: they stop there, however low the cage is
 var lamp := OmniLight3D.new()
 signal arrived
 static func wrap(node: Node3D) -> Hoist:
 	var h := Hoist.new(); h.n = node; h.gl = node.find_children("GateL", "MeshInstance3D", true, false)[0]; h.gr = node.find_children("GateR", "MeshInstance3D", true, false)[0]; node.add_child(h); return h
 func _ready() -> void:
+	cables = n.find_children("Cables", "MeshInstance3D", true, false)[0]
+	if G.level is Mission:
+		var bx: Node3D = LevelLoader.fetch("resupply").instantiate(); bx.name = "Resupply"; n.add_child(bx); bx.position = Vector3(-1.43, .482, -.25); bx.rotation.y = PI / 2; var ok := OmniLight3D.new(); ok.light_color = Color(.45, 1, .55); ok.light_energy = .35; ok.omni_range = 1.3; ok.position = Vector3(0, .55, .25); bx.add_child(ok)
 	wall = StaticBody3D.new(); wall.set_meta("surf", "metal"); wall.set_meta("no_mantle", true); var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(3.3, 2.6, .1); c.shape = b; wall.add_child(c); n.add_child(wall); wall.position = Vector3(0, 1.3, 1.42); goal = n.position.y
 	var fl := StaticBody3D.new(); fl.set_meta("surf", "metal"); var fc := CollisionShape3D.new(); var fb := BoxShape3D.new(); fb.size = Vector3(3.5, .5, 2.9); fc.shape = fb; fl.add_child(fc); n.add_child(fl); fl.position.y = -.25
 	for w in [[Vector3(3.6, 2.8, .12), Vector3(0, 1.3, -1.46)], [Vector3(.12, 2.8, 3.0), Vector3(-1.76, 1.3, 0)], [Vector3(.12, 2.8, 3.0), Vector3(1.76, 1.3, 0)]]: # sides and back
@@ -31,6 +36,7 @@ func travel(y: float, v := 3.0) -> void: goal = y; want = v; Snd.here("lever", n
 func set_ride(on: bool) -> void: ride = on
 func inside(p: Vector3) -> bool: var l := n.to_local(p); return absf(l.x) < 1.6 and absf(l.z) < 1.35 and l.y > -.6 and l.y < 2.6
 func _physics_process(dt: float) -> void:
+	if top < INF: var ln := (top - n.global_position.y - 3.7) / 40.0; cables.visible = ln > .001; cables.scale.y = clampf(ln, .001, 1.0)
 	var d := goal - n.position.y; if absf(d) < .002 and speed == 0.0: return
 	var v := minf(want, sqrt(2.0 * .9 * absf(d)) + .05); speed = move_toward(speed, v, dt * 1.2); var mv := signf(d) * minf(speed * dt, absf(d)); var p: Player = G.player; var carry: bool = ride and is_instance_valid(p) and inside(p.global_position)
 	n.position.y += mv

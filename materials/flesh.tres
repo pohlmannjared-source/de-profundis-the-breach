@@ -1,17 +1,11 @@
-[gd_resource type="StandardMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Texture2D" path="res://assets/textures/rock_n.png" id="t0"]
+[ext_resource type="Shader" path="res://shaders/flesh.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/noisepack.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/rock_n.png" id="3"]
 
 [resource]
 resource_name = "flesh"
-normal_texture = ExtResource("t0")
-albedo_color = Color(0.30, 0.10, 0.085, 1)
-roughness = 0.22
-metallic_specular = 0.7
-normal_enabled = true
-normal_scale = 0.8
-uv1_triplanar = true
-uv1_scale = Vector3(1.4, 1.4, 1.4)
-vertex_color_use_as_albedo = false
-subsurf_scatter_enabled = true
-subsurf_scatter_strength = 0.15
+shader = ExtResource("1")
+shader_parameter/noisepack = ExtResource("2")
+shader_parameter/nrm = ExtResource("3")

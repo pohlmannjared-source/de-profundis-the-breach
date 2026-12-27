@@ -23,6 +23,7 @@ func _begin(lv: String, c: int, at: String, to: Vector3) -> void:
 	player.face(to); var k: Dictionary = kept if c > 0 and kept.get("level", "") == lv else carry if c == 0 and carry.get("level", "") == lv else {}
 	if k.has("inv"):
 		player.inv = k.inv.duplicate(); player.battery = maxf(k.battery, 45); player.mask_air = maxf(k.mask, 40); player.stats = k.stats.duplicate(); if player.inv.medkit < 1: player.inv.medkit = 1
+		if k.has("pack"): player.pack = k.pack; carry.erase("pack"); player.heft() # once: after that it is in your hands
 		for w in k.ammo: if player.ammo.has(w): player.ammo[w] = k.ammo[w]
 	var nav := NavigationRegion3D.new(); nav.navigation_mesh = load("res://assets/levels/%s_nav.res" % lv); add_child(nav)
 	player.used.connect(func(w): used[w] = used.get(w, 0) + 1); Snd.bed("amb", "amb_deep", -8); hoist = Hoist.wrap(tag("cage_m"))
@@ -34,7 +35,7 @@ func _begin(lv: String, c: int, at: String, to: Vector3) -> void:
 func _call_gate() -> String: return ""
 
 func _supplies(ammo_: Array, med: Array, bat: Array) -> void:
-	for k in ammo_: item(m(k), "ammobox", _ammo(), 2, "Take ammunition")
+	for k in ammo_: item(m(k), "ammobox", _ammo(), G.dif().ammo, "Take ammunition")
 	for k in med: item(m(k), "medkit", "medkit", 1, "Take trauma kit")
 	for k in bat: item(m(k), "battery", "battery", 1, "Take battery")
 
@@ -52,7 +53,7 @@ func _rouse(from: Array, to: Vector3, runts := 3) -> void: ## host: something he
 
 ## Host: hold the station until the cage is down.
 func _stand(T: float, from: Array, total: int, queen: String, line: String) -> void:
-	unmark(); Snd.at("lever", tag("callbox").global_position); say("Mercer", line); objective("Hold", "Survive until the hoist arrives."); G.make_noise(m("station"), 80.0, self); var n := Net.size; T += 7.0 * (n - 1); total += 3 * (n - 1); ev("_bell", [T]); var t := 0.0; var wave := []; var cap := 3.0 + n; var q0 := false
+	unmark(); Snd.at("lever", tag("callbox").global_position); say("Mercer", line); objective("Hold", "Survive until the hoist arrives."); G.make_noise(m("station"), 80.0, self); var n := Net.size; T += 7.0 * (n - 1); total += 3 * (n - 1) + int(6 * G.dif().more); ev("_bell", [T]); var t := 0.0; var wave := []; var cap := 3.0 + n + 2.0 * float(G.dif().more); var q0 := false
 	for i in total: wave.append([2.0 + (T - 9.0) * i / float(maxi(1, total - 1)), from[i % from.size()]])
 	while t < T and not over:
 		await get_tree().physics_frame; var dt := get_physics_process_delta_time(); t += dt

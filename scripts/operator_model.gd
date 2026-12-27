@@ -30,7 +30,7 @@ const DIR := "res://assets/operator/"
 const FIXED := {"op_head": "head", "op_collar": "chest", "op_belt": "pelvis", "op_handL": "handL", "op_handR": "handR", "op_bootL": "footL", "op_bootR": "footR", "op_kneeL": "shinL", "op_kneeR": "shinR", "op_thighL": "thighL", "op_thighR": "thighR", "op_bandL": "uarmL", "op_bandR": "uarmR", "op_elbowL": "farmL", "op_elbowR": "farmR"}
 const EASE := {"op_band": 1.07, "op_thigh": 1.035, "op_elbow": 1.07, "op_knee": 1.05}
 ## How a weapon is carried: where its origin sits, where it points, how far the body turns behind it.
-const CARRY := {"shotgun": [Vector3(-.030, 1.235, .345), Vector3(.66, -.40, .64), -.45], "carbine": [Vector3(-.030, 1.245, .335), Vector3(.66, -.40, .64), -.45], "pistol": [Vector3(.0, 1.165, .400), Vector3(.05, -.50, 1), -.10]}
+const CARRY := {"shotgun": [Vector3(-.030, 1.235, .345), Vector3(.66, -.40, .64), -.45], "carbine": [Vector3(-.030, 1.245, .335), Vector3(.66, -.40, .64), -.45], "smg": [Vector3(-.030, 1.235, .345), Vector3(.60, -.38, .70), -.40], "marksman": [Vector3(-.030, 1.245, .325), Vector3(.66, -.42, .62), -.45], "lmg": [Vector3(-.045, 1.140, .330), Vector3(.62, -.30, .72), -.45], "axe": [Vector3(.02, 1.080, .300), Vector3(.62, .62, .30), -.25], "pistol": [Vector3(.0, 1.165, .400), Vector3(.05, -.50, 1), -.10]}
 const LIMB := {"aL": ["uarmL", "farmL", "handL"], "aR": ["uarmR", "farmR", "handR"], "lL": ["thighL", "shinL", "footL"], "lR": ["thighR", "shinR", "footR"]}
 ## Joint targets in model space: x to the operator's left, y up, z forward. "e" is where the elbow or knee points.
 const POSE := {
@@ -38,10 +38,32 @@ const POSE := {
 	"armed": {"pel": Vector3(0, .975, 0), "yaw": -.22, "chest": Vector3(.06, 0, 0), "aL": [Vector3(.115, 1.150, .405), Vector3(.9, -1, -.1)], "aR": [Vector3(-.170, 1.115, .215), Vector3(-1, -.7, -.5)], "lL": [Vector3(.165, .095, .10), Vector3(.12, 0, 1)], "lR": [Vector3(-.175, .095, -.12), Vector3(-.3, 0, 1)], "fL": .10, "fR": -.55, "hL": Vector3(-.55, .25, .5), "hR": Vector3(.35, -.1, 1)},
 	"folded": {"pel": Vector3(0, .990, 0), "chest": Vector3(-.03, 0, 0), "aL": [Vector3(-.055, 1.140, .315), Vector3(1, -.5, .1)], "aR": [Vector3(.055, 1.195, .335), Vector3(-1, -.5, .1)], "lL": [Vector3(.170, .095, -.03), Vector3(.2, 0, 1)], "lR": [Vector3(-.170, .095, .04), Vector3(-.2, 0, 1)], "fL": .30, "fR": -.30, "hL": Vector3(-1, .15, .1), "hR": Vector3(1, .05, -.1)},
 	"console": {"pel": Vector3(0, .970, -.05), "spine": Vector3(.16, 0, 0), "chest": Vector3(.14, 0, 0), "head": Vector3(-.05, 0, 0), "aL": [Vector3(.225, 1.055, .420), Vector3(.8, .1, -1)], "aR": [Vector3(-.225, 1.055, .420), Vector3(-.8, .1, -1)], "lL": [Vector3(.150, .095, .04), Vector3(.1, 0, 1)], "lR": [Vector3(-.160, .095, -.13), Vector3(-.1, 0, 1)], "fL": .1, "fR": -.2, "hL": Vector3(-.1, -.25, 1), "hR": Vector3(.1, -.25, 1)},
-	"dead": {"pel": Vector3(0, .165, 0), "hips": Vector3(-1.02, 0, 0), "spine": Vector3(.30, .05, .06), "chest": Vector3(.34, .12, .10), "neck": Vector3(.38, .05, .12), "head": Vector3(.34, .15, .22), "aL": [Vector3(.400, .115, .170), Vector3(.8, .3, -1)], "aR": [Vector3(-.250, .175, .230), Vector3(-1, .4, -.4)], "lL": [Vector3(.290, .120, .690), Vector3(.35, 1, .1)], "lR": [Vector3(-.280, .095, .800), Vector3(-.5, .8, 0)], "fL": .5, "fR": -.8, "fp": -1.15, "hL": Vector3(.2, -.2, 1), "hR": Vector3(.7, -.3, .7)}}
+	"dead": {"pel": Vector3(0, .115, 0), "hips": Vector3(-.80, 0, 0), "spine": Vector3(.22, .05, .06), "chest": Vector3(.16, .12, .10), "neck": Vector3(.38, .05, .12), "head": Vector3(.34, .15, .22), "aL": [Vector3(.400, .115, .170), Vector3(.8, .3, -1)], "aR": [Vector3(-.250, .175, .230), Vector3(-1, .4, -.4)], "lL": [Vector3(.290, .075, .690), Vector3(.35, 1, .1)], "lR": [Vector3(-.280, .060, .800), Vector3(-.5, .8, 0)], "fL": .5, "fR": -.8, "fp": -1.15, "hL": Vector3(.2, -.2, 1), "hR": Vector3(.7, -.3, .7)},
+	# flat on the face, one arm thrown out ahead, one trapped underneath the hip
+	"prone": {"pel": Vector3(0, .150, 0), "hips": Vector3(1.52, 0, .05), "spine": Vector3(.02, .04, -.05), "chest": Vector3(-.02, .05, -.07), "neck": Vector3(-.10, -.10, -.10), "head": Vector3(-.12, -.62, -.10), "aL": [Vector3(.390, .055, .800), Vector3(1, .1, -.2)], "aR": [Vector3(-.340, .055, .060), Vector3(-1, .1, .3)], "lL": [Vector3(.190, .110, -.850), Vector3(.9, -.2, .2)], "lR": [Vector3(-.260, .110, -.760), Vector3(-1, -.1, .4)], "fL": .5, "fR": -.8, "fp": 1.0, "twist": 1.15, "hL": Vector3(.15, -.05, 1), "hR": Vector3(.1, -.05, -1)},
+	# held upright against a wall by something that is not letting go
+	# sitting on a chair, asleep on the desk in front, by the look of it
+	"desk": {"pel": Vector3(0, .575, -.04), "hips": Vector3(.26, 0, 0), "spine": Vector3(.40, .04, 0), "chest": Vector3(.34, .03, .04), "neck": Vector3(.24, .10, .06), "head": Vector3(.16, .30, .20), "aL": [Vector3(.300, .815, .520), Vector3(1, .2, -.5)], "aR": [Vector3(-.200, .815, .560), Vector3(-1, .2, -.5)], "lL": [Vector3(.150, .095, .300), Vector3(.15, .5, 1)], "lR": [Vector3(-.160, .095, .220), Vector3(-.15, .5, 1)], "fL": .15, "fR": -.2, "hL": Vector3(-.5, -.1, 1), "hR": Vector3(.5, -.1, 1)},
+	# sitting back in it, chin on the chest
+	"lean": {"pel": Vector3(0, .575, .02), "hips": Vector3(-.16, 0, 0), "spine": Vector3(-.02, 0, .03), "chest": Vector3(.04, .02, .04), "neck": Vector3(.40, .08, .08), "head": Vector3(.34, .10, .12), "aL": [Vector3(.170, .690, .300), Vector3(1, -.1, -.6)], "aR": [Vector3(-.330, .480, .040), Vector3(-1, 0, -.4)], "lL": [Vector3(.150, .095, .420), Vector3(.15, .5, 1)], "lR": [Vector3(-.170, .095, .340), Vector3(-.2, .5, 1)], "fL": .2, "fR": -.3, "hL": Vector3(-.2, -.3, 1), "hR": Vector3(0, -1, .1)},
+	"web": {"pel": Vector3(0, .905, -.02), "hips": Vector3(-.05, .10, .03), "spine": Vector3(.05, 0, .05), "chest": Vector3(.09, .05, .06), "neck": Vector3(.42, .05, .10), "head": Vector3(.40, .12, .16), "aL": [Vector3(.600, 1.500, -.060), Vector3(.3, -1, .1)], "aR": [Vector3(-.610, 1.420, -.060), Vector3(-.3, -1, .1)], "lL": [Vector3(.175, .125, .02), Vector3(.4, 0, 1)], "lR": [Vector3(-.150, .160, .05), Vector3(-.5, 0, 1)], "fL": .45, "fR": -.35, "fp": .55, "hL": Vector3(.3, .7, .5), "hR": Vector3(-.5, .3, .6)}}
 
 static func create(app: Dictionary, p := "idle") -> OperatorModel:
-	var o := OperatorModel.new(); o.look = Appearance.clean(app); o.pose = p; o.alive = p != "dead"; return o
+	var o := OperatorModel.new(); o.look = Appearance.clean(app); o.pose = p; o.alive = p not in ["dead", "prone", "web", "desk", "lean"]; return o
+## How far the shoulders (or the pack on them) reach behind the hips.
+func back() -> float:
+	var zs := PackedFloat32Array(); var c: Transform3D = newg["chest"]
+	for q in _holder("chest").find_children("*", "MeshInstance3D", true, false):
+		var t: Transform3D = c * _to(q)
+		for i in q.mesh.get_surface_count():
+			var v: PackedVector3Array = q.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+			for j in range(0, v.size(), 9): var p := t * v[j]; if p.y > .30 and p.y < 1.0: zs.append(p.z)
+	if zs.size() < 20: return -(c.origin.z) + .15
+	zs.sort(); return -zs[int(zs.size() * .03)] # the odd aerial does not count
+func _to(q: Node3D) -> Transform3D: ## from a part to the bone it hangs on
+	var t := q.transform; var n := q.get_parent() as Node3D
+	while n and not n is BoneAttachment3D: t = n.transform * t; n = n.get_parent() as Node3D
+	return t
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -64,11 +86,14 @@ func apply(app: Dictionary) -> void:
 	look = Appearance.clean(app)
 	for h in holders.values(): for c in h.get_children(): h.remove_child(c); c.queue_free()
 	_materials()
-	for f in FIXED: _add(f, FIXED[f])
-	_add("op_helm%d" % (look.helmet + 1), "head"); _add("op_mask%d" % (look.mask + 1), "head"); _add("op_vest%d" % (look.vest + 1), "chest")
+	var desk_job := pose in ["desk", "lean"] ## no webbing, pads or armour on people who worked in an office
+	for f in FIXED: if not desk_job or not ["belt", "knee", "elbow", "thigh", "band"].any(func(q): return String(f).contains(q)): _add(f, FIXED[f])
+	if not desk_job: _add("op_helm%d" % (look.helmet + 1), "head")
+	_add("op_mask%d" % (look.mask + 1), "head"); if not desk_job: _add("op_vest%d" % (look.vest + 1), "chest")
 	if look.vest == 2: _add("op_pauldronL", "uarmL"); _add("op_pauldronR", "uarmR")
 	if look.pack < 4: _add("op_pack%d" % (look.pack + 1), "chest"); _add("op_straps", "chest")
-	_paint(sk); _badges(); var w: float = [.945, 1.0, 1.06][look.build]; scale = Vector3(w, [.985, 1.0, 1.015][look.build], w)
+	_paint(sk); if not desk_job: _badges()
+	var _z := 0; var w: float = [.945, 1.0, 1.06][look.build]; scale = Vector3(w, [.985, 1.0, 1.015][look.build], w)
 	if weapon: arm(weapon.get_meta("id"), weapon.get_meta("att"))
 	_pose(0.0)
 
@@ -190,7 +215,8 @@ func _loco(dt: float) -> void:
 func _limb(l: String, goal: Vector3, pole: Vector3, P: Dictionary) -> void:
 	var n: Array = LIMB[l]; var r0: Transform3D = rest[ids[n[0]]]; var r1: Transform3D = rest[ids[n[1]]]; var r2: Transform3D = rest[ids[n[2]]]; var pn := sk.get_bone_name(sk.get_bone_parent(ids[n[0]])); var root: Vector3 = (newg[pn] * (rest[ids[pn]].affine_inverse() * r0)).origin
 	var la := r0.origin.distance_to(r1.origin); var lb := r1.origin.distance_to(r2.origin); var d := goal - root; var dl := clampf(d.length(), .1, (la + lb) * .998); var dir := d.normalized(); var x := (la * la - lb * lb + dl * dl) / (2.0 * dl); var h := sqrt(maxf(0.0, la * la - x * x)); var bend := (pole - dir * pole.dot(dir)).normalized(); var mid := root + dir * x + bend * h; var end := root + dir * dl
-	var q0 := _arc((r1.origin - r0.origin).normalized(), (mid - root).normalized()); _put(n[0], Transform3D(Basis(q0) * r0.basis, root)); var q1 := _arc(q0 * (r2.origin - r1.origin).normalized(), (end - mid).normalized()) * q0; _put(n[1], Transform3D(Basis(q1) * r1.basis, mid))
+	var q0 := _arc((r1.origin - r0.origin).normalized(), (mid - root).normalized()); if P.has("twist") and l[0] == "l": q0 = Quaternion((mid - root).normalized(), float(P.twist) * (1.0 if l == "lL" else -1.0)) * q0
+	_put(n[0], Transform3D(Basis(q0) * r0.basis, root)); var q1 := _arc(q0 * (r2.origin - r1.origin).normalized(), (end - mid).normalized()) * q0; _put(n[1], Transform3D(Basis(q1) * r1.basis, mid))
 	if l[0] == "a":
 		var q2 := q1; var key := "h" + l[1]
 		if P.has(key): q2 = _arc((end - mid).normalized(), (P[key] as Vector3).normalized()) * q1

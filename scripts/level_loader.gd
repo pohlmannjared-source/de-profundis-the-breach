@@ -2,7 +2,9 @@ class_name LevelLoader
 extends Node3D
 ## Builds a level from its .glb shell plus a .json layout of props, lights and markers.
 
-const HERO := ["cage", "door", "slidedoor", "walkway", "obswindow", "table", "cart", "drill", "bench", "shelf", "console", "generator", "tripod", "seat", "charttable", "support", "tbm", "rockpillar", "turbine", "sluice"]
+const HERO := ["cage", "door", "slidedoor", "walkway", "obswindow", "table", "cart", "drill", "bench", "shelf", "console", "generator", "tripod", "seat", "charttable", "support", "tbm", "rockpillar", "turbine", "sluice", "lockers", "bunk"]
+var found := {}           ## lockers and bunks, for whoever wants to look inside
+var bodies: Array = []    ## the dead: [model, collider, pose]
 var marks := {}
 var tags := {}           ## tag -> Array[Node3D]
 var light_groups := {}   ## group -> Array[Light3D]
@@ -16,7 +18,7 @@ func build(level: String, parent: Node3D) -> void:
 	var shell: Node3D = load("res://assets/levels/%s.glb" % level).instantiate()
 	parent.add_child(shell); shell.name = "Shell"
 	for m in shell.find_children("*", "MeshInstance3D", true, false):
-		m.visibility_range_end = 60.0 if String(m.name).begins_with("Cave") else 0.0
+		m.visibility_range_end = (60.0 if level != "mission4" else 110.0) if String(m.name).begins_with("Cave") else 45.0 if String(m.name).begins_with("Flesh") else 0.0
 	for b in shell.find_children("*", "StaticBody3D", true, false): b.set_meta("surf", "rock")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/levels/%s.json" % level))
 	for k in d.marks: marks[k] = v3(d.marks[k].p)
@@ -36,18 +38,26 @@ const PEOPLE := {
 	"mercer": {"helmet": 1, "mask": 1, "vest": 1, "pack": 0, "suit": 7, "gear": 1, "accent": 4, "skin": 1, "eyes": 2, "build": 1, "emblem": 2, "number": 9, "callsign": "MERCER"}}
 
 func _operator(p: Dictionary, parent: Node3D) -> void:
-	var ps: String = {"op_stand": "folded", "op_console": "console", "op_dead": "dead"}[p.n]; var who: String = p.t if p.t != null else ("watch" if ps == "console" else "mercer" if ps == "folded" else ""); var app: Dictionary
+	var ps: String = {"op_stand": "folded", "op_console": "console", "op_dead": "dead", "op_prone": "prone", "op_web": "web", "op_desk": "desk", "op_lean": "lean"}[p.n]; var gone := ps in ["dead", "prone", "web", "desk", "lean"]; var who: String = p.t if p.t != null else ("watch" if ps == "console" else "mercer" if ps == "folded" else ""); var app: Dictionary
+	var sat := ps in ["desk", "lean"]
 	if PEOPLE.has(who): app = PEOPLE[who]
+	elif sat: var h_ := hash(str(p.p)); app = Appearance.random(h_ & 0xffff); app.helmet = 3; app.mask = 3; app.vest = 0; app.pack = 4; app.pattern = 0; app.suit = [5, 5, 1, 2][h_ % 4]; app.gear = 4
 	else: # the dead of Survey Kilo: same expedition suits, different people
-		app = Appearance.random(hash(str(p.p)) & 0xffff); app.suit = 4 if ps == "dead" else app.suit; app.accent = [0, 1, 4, 7][hash(str(p.p)) % 4]; app.helmet = [1, 0, 1, 3][hash(str(p.p)) % 4]; app.pack = [4, 1, 4, 2][hash(str(p.p)) % 4]
-	var o := OperatorModel.create(app, ps); o.dirt = .95 if ps == "dead" else .35; o.blood = .45 if ps == "dead" else 0.0; parent.add_child(o); o.position = v3(p.p); o.rotation.y = deg_to_rad(p.r)
-	for m in o.find_children("*", "GeometryInstance3D", true, false): m.visibility_range_end = 40.0
+		app = Appearance.random(hash(str(p.p)) & 0xffff); app.suit = 4 if gone else app.suit; app.accent = [0, 1, 4, 7][hash(str(p.p)) % 4]; app.helmet = [1, 0, 1, 3][hash(str(p.p)) % 4]; app.pack = [4, 1, 4, 2][hash(str(p.p)) % 4] if ps != "web" else 4
+	var o := OperatorModel.create(app, ps); o.dirt = .15 if sat else .95 if gone else .35; o.blood = .45 if gone and not sat else 0.0; parent.add_child(o); o.position = v3(p.p); o.rotation.y = deg_to_rad(p.r)
+	for m in o.find_children("*", "GeometryInstance3D", true, false): m.visibility_range_end = 20.0 if sat else 40.0
 	if p.t != null: tags[p.t] = [o]
-	var b := StaticBody3D.new(); b.set_meta("surf", "flesh" if ps == "dead" else "wood"); var c := CollisionShape3D.new(); var cs := CapsuleShape3D.new(); cs.radius = .28; cs.height = 1.8 if ps != "dead" else .7; c.shape = cs; c.position.y = .9 if ps != "dead" else .3; b.add_child(c); parent.add_child(b); b.position = o.position; b.rotation = o.rotation # kept off the model: its build scale would skew the shape
+	var b := StaticBody3D.new(); b.set_meta("surf", "flesh" if gone else "wood"); var c := CollisionShape3D.new(); var cs := CapsuleShape3D.new(); cs.radius = .28; cs.height = 1.8 if ps != "dead" else .7; c.shape = cs; c.position.y = .9 if ps != "dead" else .3; if ps == "prone": cs.radius = .2; c.position.y = .2; c.rotation.x = PI / 2
+	b.add_child(c); parent.add_child(b); b.position = o.position; b.rotation = o.rotation # kept off the model: its build scale would skew the shape
+	if gone and not sat: bodies.append([o, b, ps])
+	if sat: c.position.y = .62; cs.height = 1.2; cs.radius = .26
 
 func _prop(p: Dictionary, parent: Node3D) -> void:
 	if String(p.n).begins_with("op_"): _operator(p, parent); return
 	var n: Node3D = fetch(p.n).instantiate(); parent.add_child(n)
+	if p.n in ["lockers", "bunk"]:
+		if not found.has(p.n): found[p.n] = []
+		found[p.n].append(n)
 	n.position = v3(p.p); n.rotation = Vector3(deg_to_rad(p.rx), deg_to_rad(p.r), 0); n.scale = Vector3.ONE * p.s
 	if p.t != null:
 		if not tags.has(p.t): tags[p.t] = []
@@ -66,7 +76,7 @@ func _door_collision(n: Node3D) -> void:
 
 func add_collision(n: Node3D, key: String) -> void:
 	for m in n.find_children("*", "MeshInstance3D", true, false):
-		if String(m.name).begins_with("Gate") or String(m.name) in ["Wheel", "Lever", "Lamp", "Ram"]: continue
+		if String(m.name).begins_with("Gate") or String(m.name) in ["Wheel", "Lever", "Lamp", "Ram"] or key == "lockers" and String(m.name).begins_with("Door"): continue
 		var b := StaticBody3D.new(); b.set_meta("surf", "wood" if key in ["crate", "seat", "bench"] else "metal"); var c := CollisionShape3D.new()
 		var id: String = key + "/" + String(m.name)
 		if not _cache.has(id):
@@ -84,7 +94,8 @@ func _light(l: Dictionary, parent: Node3D) -> void:
 	parent.add_child(o); o.position = v3(l.p)
 	if l.d != null: o.look_at(v3(l.d), Vector3.UP)
 	o.light_color = Color(l.c[0], l.c[1], l.c[2]); o.light_energy = l.e; o.light_size = .06; o.shadow_enabled = l.s == 1; o.shadow_bias = .04; o.shadow_normal_bias = 1.2
-	o.distance_fade_enabled = true; o.distance_fade_begin = 26.0; o.distance_fade_length = 6.0; o.distance_fade_shadow = 20.0; o.light_volumetric_fog_energy = 1.2; o.set_meta("e", l.e)
+	o.distance_fade_enabled = float(l.r) < 20.0; # the lights of a great cavern are meant to be seen from the other side of it
+	o.distance_fade_begin = 26.0; o.distance_fade_length = 6.0; o.distance_fade_shadow = 20.0; o.light_volumetric_fog_energy = 1.2; o.set_meta("e", l.e)
 	var g: String = l.g
 	if not light_groups.has(g): light_groups[g] = []
 	light_groups[g].append(o)
@@ -103,6 +114,7 @@ func set_lamp(n: Node3D, on: bool) -> void:
 func _process(_d: float) -> void:
 	var t := Time.get_ticks_msec() * .001
 	for i in flickers.size():
+		if not is_instance_valid(flickers[i]): continue
 		var l := flickers[i]; var n := sin(t * 11.0 + i * 5.0) * sin(t * 27.3 + i) + sin(t * 3.1 + i * 2.0)
 		l.light_energy = l.get_meta("e") * (.12 if n > 1.05 else .75 + .25 * sin(t * 40.0 + i))
 

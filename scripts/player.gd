@@ -50,6 +50,11 @@ var noise_level := 0.0
 var last_noise_t := 0.0
 var still_t := 0.0
 var god := false
+var pack: Array = []                ## salvage carried: [kind, value]
+var safe := Vector3.ZERO            ## last firm ground stood on
+var safe_t := 0.0
+var calm_t := 0.0                   ## time since the last wound
+var rise := 0.0                     ## progress of getting up by yourself
 var stats := {"shots": 0, "hits": 0, "kills": 0, "dmg": 0.0, "time": 0.0}
 
 var inv := {}
@@ -85,27 +90,27 @@ var trig := false
 
 func _ready() -> void:
 	collision_layer = 2; collision_mask = 1 | 16 | 32
-	var cs := CapsuleShape3D.new(); cs.radius = .30; cs.height = 1.8; col.shape = cs; col.position.y = .9; add_child(col); floor_snap_length = .35; floor_max_angle = deg_to_rad(52); physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var cs := CapsuleShape3D.new(); cs.radius = .30; cs.height = 1.8; col.shape = cs; col.position.y = .9; add_child(col); floor_snap_length = .35; floor_constant_speed = true; floor_max_angle = deg_to_rad(52); physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(head); head.position.y = height; head.add_child(cam); cam.near = .03; cam.far = 160.0; cam.fov = G.settings.fov; cam.add_child(vm); cam.current = true
 	ray.target_position = Vector3(0, 0, -2.5); ray.collision_mask = 8 | 1; ray.collide_with_areas = true; cam.add_child(ray)
 	torch.spot_range = 26; torch.spot_angle = 27; torch.spot_attenuation = .85; torch.spot_angle_attenuation = .7; torch.light_color = Color(1, .95, .87); torch.shadow_enabled = true; torch.shadow_bias = .05; torch.light_size = .02; torch.light_volumetric_fog_energy = 1.6; torch.visible = false; torch.position = Vector3(.14, -.10, -.12); cam.add_child(torch)
-	nvg_light.omni_range = 16; nvg_light.light_energy = .9; nvg_light.light_color = Color(.8, 1, .9); nvg_light.light_volumetric_fog_energy = 0.0; nvg_light.light_specular = .1; nvg_light.visible = false; cam.add_child(nvg_light)
+	nvg_light.omni_range = 60; nvg_light.omni_attenuation = .5; nvg_light.light_energy = 2.6; nvg_light.light_color = Color(.8, 1, .9); nvg_light.light_volumetric_fog_energy = 0.0; nvg_light.light_specular = .1; nvg_light.visible = false; cam.add_child(nvg_light)
 	flash.omni_range = 9; flash.light_color = Color(1, .72, .4); flash.light_energy = 0; cam.add_child(flash)
 	torch.light_cull_mask = 1; nvg_light.light_cull_mask = 1; cam.add_child(spill); spill.omni_range = 7.5; spill.light_energy = 0; spill.light_cull_mask = 1; spill.light_specular = 0; spill.light_volumetric_fog_energy = 0; spill.light_color = Color(1, .93, .84)
 	cam.add_child(vm_light); vm_light.position = Vector3(-.35, .35, .15); vm_light.omni_range = 2.2; vm_light.light_cull_mask = 2; vm_light.light_energy = .12; vm_light.light_volumetric_fog_energy = 0; vm_light.light_color = Color(1, .95, .88)
 	hud = HUD.new(); add_child(hud); hud.player = self; G.player = self
 	G.settings_changed.connect(func(): cam.fov = G.settings.fov); G.noise.connect(_on_noise)
-	equip(G.loadout)
+	equip(G.loadout); hp = G.max_hp()
 
 func equip(l: Dictionary) -> void:
 	for c in vm.get_children(): c.queue_free()
 	models.clear(); hands.clear(); slots.clear(); state = ""; shield_node = null
 	inv = l.gear.duplicate(); inv.nvg = l.nvg; inv.rebreather = l.rebreather; inv.armour = G.ARMOUR[int(l.armour)][2]
-	var tot: float = G.weight(l); w_drop = clampf(tot / G.CAP, .3, 1.15)
+	base_kg = G.weight(l); heft()
 	if l.primary != "shield": slots.append(l.primary)
-	slots.append("pistol")
+	slots.append("pistol"); if l.get("axe", false): slots.append("axe")
 	for s in slots:
-		var m := WeaponModel.create(s, l.att[s]); vm.add_child(m); m.no_shadow(); m.visible = false; models[s] = m
+		var m := WeaponModel.create(s, l.att.get(s, {})); vm.add_child(m); m.no_shadow(); m.visible = false; models[s] = m
 		var h: Node3D = LevelLoader.fetch("hands_" + s).instantiate(); m.add_child(h); hands[s] = {}
 		for q in h.find_children("*", "MeshInstance3D", true, false): hands[s][String(q.name)] = q; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ammo[s] = G.WEAPONS[s].mag
@@ -117,6 +122,18 @@ func equip(l: Dictionary) -> void:
 	for g in vm.find_children("*", "MeshInstance3D", true, false): g.layers = 2
 	_dress()
 	cur = 0; _show_cur(); hud.dirty = true
+
+var base_kg := 0.0
+func heft() -> void: w_drop = clampf((base_kg + Salvage.kg(pack)) / G.cap(), .3, 1.40); hud.dirty = true ## every kilo makes you slower and louder
+func stow(k: String, v: int) -> void: pack.append([k, v]); heft(); Snd.play("pickup"); hud.toast("%s   %s      PACK %d / %d" % [Salvage.title(k).to_upper(), Salvage.money(v), Salvage.used(pack), G.space()]); used.emit("salvage")
+func lose_pack() -> void: ## dead: it stays here
+	if G.level is Mission: Net.ask("_sal_bag", [pack, safe if safe != Vector3.ZERO else global_position, Net.me(), G.appearance.callsign])
+	pack = []; heft()
+func _drop_one() -> void: ## put down whatever is worth least
+	if pack.is_empty(): hud.toast("NOTHING IN THE PACK"); return
+	if not G.level is Mission or riding or rope.size() > 0: return
+	var b := 0; for i in pack.size(): if int(pack[i][1]) < int(pack[b][1]): b = i
+	var q: Array = pack[b]; pack.remove_at(b); heft(); Snd.play("pickup", -4, .8); hud.toast("LEFT THE %s" % Salvage.title(q[0]).to_upper()); Net.ask("_sal_drop", [q[0], q[1], global_position - basis.z * .6 + Vector3.UP * .2])
 
 ## Sleeves take the colour of the operator's suit.
 func _dress() -> void:
@@ -131,6 +148,8 @@ func wid() -> String: return slots[cur]
 func wm() -> WeaponModel: return models[wid()]
 func _show_cur() -> void:
 	for s in models: models[s].visible = s == wid()
+	hud.scope = 0.0
+	if shield_node: shield_node.visible = shield_hp > 0 and wid() != "axe"
 	_torch_refresh()
 
 ## Looking is separate from `frozen`, so the view stays free in cutscenes, lifts and rides.
@@ -155,6 +174,7 @@ func _physics_process(dt: float) -> void:
 	elif rope.size() > 0: _rope_move(dt)
 	elif mant.size() > 0: _mantle_move(dt)
 	else: _walk(dt)
+	safe_t -= dt; if safe_t <= 0.0 and is_on_floor() and not riding and rope.is_empty(): safe_t = .4; safe = global_position
 	_vitals(dt); _p1 = global_position; if _p0.distance_to(_p1) > .8: _p0 = _p1
 
 func _walk(dt: float) -> void:
@@ -171,7 +191,7 @@ func _walk(dt: float) -> void:
 	var sp: float = (1.55 if crouching else (5.0 if sprinting else 2.9)) * mult * lerpf(1.0, .55, maxf(ads, shield_up)); if state == "heal": sp *= .4
 	sp *= 1.0 - busy * .75
 	var dir := (basis * Vector3(iv.x, 0, iv.y)).limit_length(1.0); var acc := 14.0 if is_on_floor() else 2.0
-	velocity.x = move_toward(velocity.x, dir.x * sp, acc * dt * maxf(1.0, sp * .6)); velocity.z = move_toward(velocity.z, dir.z * sp, acc * dt * maxf(1.0, sp * .6))
+	var hv := Vector2(velocity.x, velocity.z).move_toward(Vector2(dir.x, dir.z) * sp, acc * dt * maxf(1.0, sp * .6)); velocity.x = hv.x; velocity.z = hv.y # as one vector: turning a corner is not a way to go faster
 	if is_on_floor():
 		ledge_t -= dt
 		if ledge_t <= 0.0: ledge_t = .12; ledge = find_ledge(global_position, -basis.z) if not frozen else {}
@@ -181,7 +201,14 @@ func _walk(dt: float) -> void:
 			elif l.size() > 0 and state != "heal": _mantle_start(l); return
 			elif not crouching and not carrying: velocity.y = 3.7; emit_noise(5.0)
 	else: velocity.y -= 11.5 * dt
-	var vy := velocity.y; var air := not is_on_floor(); move_and_slide()
+	step_hold -= dt
+	if is_on_floor() and dir.length() > .1: _step_up(dir.normalized())
+	if step_hold > 0.0 and velocity.y < 0.0: velocity.y = 0.0
+	var vy := velocity.y; var air := not is_on_floor() and step_hold <= 0.0; var full := Vector2(velocity.x, velocity.z); var pay := 0.0
+	if owed > 0.0 and full.length() > .1: pay = minf(owed, full.length() * dt * .8); owed -= pay; var sl := 1.0 - pay / (full.length() * dt); velocity.x *= sl; velocity.z *= sl # the ground gained by lifting a foot onto something is given back over the next few frames
+	move_and_slide()
+	if pay > 0.0 and not is_on_wall(): velocity.x = full.x; velocity.z = full.y
+	if full.length() < .1: owed = 0.0
 	if air and is_on_floor() and vy < -3.0: _step(true); if vy < -8.0: hurt((-vy - 8.0) * 14.0, global_position, true)
 	var v := Vector2(velocity.x, velocity.z).length()
 	if v > .4 and is_on_floor():
@@ -216,6 +243,25 @@ func _chill(dt: float) -> void:
 	else: chill = maxf(0.0, chill - dt * (15.0 if by else 3.2))
 	if chill > 70.0: shake = maxf(shake, .12 * (chill - 70.0) / 30.0)
 	if chill >= 100.0: hurt(dt * 2.6, global_position, true, true)
+
+# ------------------------------------------------------------------ small ledges
+const STEP := .41                   ## anything lower than this you just walk up
+var step_hold := 0.0
+var owed := 0.0
+var step_off := 0.0                 ## the eyes catch up smoothly with the feet
+## Kerbs, sills, stairs and stones: if the way ahead is blocked low down and clear above, put the feet on top.
+func _step_up(d: Vector3) -> void:
+	var reach := .38
+	var kc := KinematicCollision3D.new()
+	if not test_move(global_transform, d * .06, kc) or kc.get_normal().y > .64: return # a slope is not a step: the feet manage that alone
+	var c := global_position + d * reach; var h := _hit(c + Vector3.UP * (STEP + .06), c + Vector3.UP * .03)
+	if h.is_empty(): c = global_position + d * (reach + .12); h = _hit(c + Vector3.UP * (STEP + .06), c + Vector3.UP * .03)
+	if h.is_empty() or h.normal.y < .7 or h.collider.has_meta("no_mantle") or h.collider.collision_layer & 32: return
+	var up: float = h.position.y - global_position.y
+	if up < .03 or up > STEP: return
+	var hi := global_transform.translated(Vector3.UP * (up + .02))
+	if test_move(global_transform, Vector3.UP * (up + .02)) or test_move(hi, d * .12): return
+	global_position += Vector3.UP * (up + .02) + d * .10; owed += .10; step_off -= up + .02; step_hold = .14; velocity.y = 0.0; _p1 = global_position; _p0 = global_position
 
 # ------------------------------------------------------------------ mantle
 const MANTLE_MIN := .42             ## lower than this and an ordinary step or jump does it
@@ -335,16 +381,16 @@ func _rope_end(cb: Callable) -> void:
 func _vitals(dt: float) -> void:
 	noise_level = move_toward(noise_level, 0.0, dt * maxf(6.0, noise_level * 2.2))
 	if riding or rope.size() > 0 or mant.size() > 0: wd = water_depth(); under = false
-	_chill(dt)
+	_chill(dt); calm_t += dt; var rg := G.up("regen"); if rg > 0 and calm_t > 10.0 and hp > 0 and hp < G.max_hp() * [0, .5, .75, 1.0][rg]: hp = minf(G.max_hp(), hp + dt * [0, .7, 1.1, 1.6][rg])
 	if (in_low_o2 or under) and not (mask_on and mask_air > 0): o2 = maxf(0, o2 - dt * 8.0)
 	else: o2 = minf(100, o2 + dt * 16)
 	if o2 <= 0: hurt(dt * 9.0, global_position, true, true)
 	if mask_on: mask_air = maxf(0, mask_air - dt * (.55 if in_low_o2 or under else .30)); if mask_air <= 0 and not st_flags.has("mw"): hud.toast("REBREATHER EMPTY"); st_flags.mw = 1
-	var use := (.16 if torch_on else 0.0) + (.42 if nvg_on else 0.0); battery = maxf(0, battery - use * dt)
+	var use := (.16 if torch_on else 0.0) + (.20 if nvg_on else 0.0); battery = maxf(0, battery - use * dt)
 	if battery <= 0 and (torch_on or nvg_on): torch_on = false; nvg_on = false; _torch_refresh(); hud.toast("BATTERY DEAD  -  [%s] SWAP" % G.key("battery")); Snd.play("torch")
 	var dark := 1.0 if not torch_on and not nvg_on and G.level and G.level.get("dark") == true else 0.0; var near := 99.0
 	for c in get_tree().get_nodes_in_group("creature"): if c.alive: near = minf(near, c.global_position.distance_to(global_position))
-	var tgt := clampf(dark * .22 + clampf(1.0 - near / 14.0, 0, 1) * .75 + (100.0 - hp) * .0035 + (.3 if o2 < 60 else 0.0), 0, 1); stress = move_toward(stress, tgt, dt * (.16 if tgt > stress else .045))
+	var tgt := clampf(dark * .22 + clampf(1.0 - near / 14.0, 0, 1) * .75 + maxf(0.0, 100.0 - hp) * .0035 + (.3 if o2 < 60 else 0.0), 0, 1); stress = move_toward(stress, tgt, dt * (.16 if tgt > stress else .045))
 	Snd.muffle(.9 if under else maxf(.10 if mask_on else 0.0, stress * .22 + (1.0 - o2 / 100.0) * .8))
 	heart_t -= dt; if stress > .42 and heart_t <= 0: heart_t = lerpf(1.25, .52, stress); Snd.play("heart", lerpf(-22, -9, stress))
 	breath_t -= dt
@@ -364,17 +410,26 @@ func hurt(d: float, from: Vector3, raw := false, quiet := false) -> void:
 			if shield_hp <= 0: hud.toast("SHIELD BROKEN"); shield_node.visible = false
 			return
 		d *= 1.0 - float(inv.armour)
-	hp -= d; stats.dmg += d
+	hp -= d; stats.dmg += d; calm_t = 0.0
 	if not quiet: hud.hurt_from(from, false); Snd.play("impact_flesh", 0); shake = maxf(shake, .8); flinch += Vector2(randf_range(-.05, .05), randf_range(-.02, .06)); stress = minf(1, stress + .14)
-	else: hud.pain = maxf(hud.pain, .25)
+	else: hud.pain = maxf(hud.pain, .25); hud.harm(); if int(stats.time / 1.6) != int((stats.time - get_physics_process_delta_time()) / 1.6): Snd.play("cough%d" % (randi() % 3) if not under else "breath", -10)
 	if state == "heal": state = ""
-	if hp <= 0 and Net.on: _go_down(); return
+	if hp <= 0 and (Net.on or _wind()): _go_down(); return
 	if hp <= 0: hp = 0; frozen = true; look_locked = true; Snd.play("sting"); died.emit()
 
 # ------------------------------------------------------------------ co-op: down, up again, or watching
 const BLEED := 45.0
+func _wind() -> bool: return G.up("revive") > 0 and not Salvage.risen and G.level is Mission
+func can_rise() -> bool: return down and not gone and _wind()
+## Down, with an injector in your arm: hold F. In single-player it is that or nothing.
+func _second_wind(dt: float) -> void:
+	if not can_rise() or bleed <= 0.0: rise = 0.0; return
+	rise = rise + dt if Input.is_action_pressed("use") and not ui else maxf(0.0, rise - dt * 2.0)
+	if rise < 2.4: return
+	rise = 0.0; Salvage.risen = true; revive(G.max_hp() * .5); calm_t = 0.0; shake = 1.0; hud.toast("SECOND WIND.  THERE IS NOT ANOTHER ONE"); used.emit("rise")
+	for c in get_tree().get_nodes_in_group("creature"): if c.global_position.distance_to(global_position) < 4.5: c.stagger(2.6, (c.global_position - global_position).normalized())
 func _go_down() -> void:
-	hp = 0; down = true; bleed = BLEED; frozen = true; mant = {}; state = ""; vm.visible = false; Snd.play("sting", -4)
+	hp = 0; down = true; rise = 0.0; bleed = BLEED if Net.on else 14.0; frozen = true; mant = {}; state = ""; vm.visible = false; Snd.play("sting", -4)
 	if rope.size() > 0: global_position.y = rope.bot + .1; rope = {}
 	if carrying and put_down.is_valid(): put_down.call()
 	create_tween().tween_property(self, "height", .42, .6).set_ease(Tween.EASE_IN)
@@ -384,9 +439,11 @@ func revive(to: float) -> void:
 	hp = to; down = false; gone = false; frozen = false; bleed = 0.0; crouch_toggle = false; vm.visible = not no_weapons; cam.top_level = false; cam.transform = Transform3D.IDENTITY; Snd.play("heal", -6); hud.dirty = true
 
 func _fallen(dt: float) -> void:
+	_second_wind(dt)
 	if down and not gone:
 		bleed -= dt; height = maxf(.42, height - dt)
-		if bleed <= 0.0: gone = true; hud.toast("YOU ARE OUT UNTIL THE NEXT CHECKPOINT"); if Net.host: Net.wipe_check()
+		if bleed <= 0.0 and not Net.on: down = false; look_locked = true; died.emit(); return
+		if bleed <= 0.0: gone = true; lose_pack(); hud.toast("YOU ARE OUT UNTIL THE NEXT CHECKPOINT"); if Net.host: Net.wipe_check()
 	if gone: # look over a squadmate's shoulder
 		var m = Net.squad().filter(func(p): return p != self)
 		if m.size() > 0: var o: Node3D = m[0]; var b := Basis.from_euler(Vector3(head.rotation.x * .6, rotation.y, 0)); var eye := o.global_position + Vector3.UP * 1.65; var want := eye + b * Vector3(.35, .15, 1.9); var h := _hit(eye, want); cam.top_level = true; cam.global_transform = Transform3D(b, want if h.is_empty() else eye.lerp(h.position, .85))
@@ -407,7 +464,9 @@ func net_state() -> PackedFloat32Array: ## what squadmates need to draw this ope
 	if carrying: f |= 1024
 	if inside: f |= 2048
 	if mant.size() > 0: f |= 4096
-	return PackedFloat32Array([p.x, p.y, p.z, rotation.y, head.rotation.x, height, v.x, v.z, f, 0 if wid() == "pistol" else 1, hp, stress, still_t, 0])
+	if no_weapons: f |= 8192
+	if can_rise(): f |= 16384
+	return PackedFloat32Array([p.x, p.y, p.z, rotation.y, head.rotation.x, height, v.x, v.z, f, 0 if wid() == "pistol" else 2 if wid() == "axe" else 1, hp, stress, still_t, Net.place()])
 
 func blocks(from: Vector3) -> bool:
 	if shield_node == null or shield_hp <= 0 or shield_up < .6: return false
@@ -433,18 +492,31 @@ func _gear() -> void:
 		if inv.battery > 0 and battery < 95: inv.battery -= 1; battery = 100; Snd.play("mag_in"); hud.toast("BATTERY SWAPPED"); used.emit("battery")
 	if act("medkit") and state == "" and rope.is_empty():
 		if inv.medkit <= 0: hud.toast("NO TRAUMA KITS")
-		elif hp > 96: hud.toast("YOU ARE NOT HURT")
+		elif hp > G.max_hp() - 4: hud.toast("YOU ARE NOT HURT")
 		else: _start("heal", 2.8); Snd.play("heal")
 	if act("noisemaker"): _throw("noisemaker")
 	if act("flare"): _throw("flare")
 	if act("chem"): _throw("chem")
+	if act("frag"): _throw("frag")
+	if act("mine"): _lay_mine()
+	if act("drop"): _drop_one()
 
 func _torch_refresh() -> void:
 	if models.is_empty(): return
 	var wl: bool = wm().lamp_mesh != null or shield_node != null; torch.visible = torch_on; torch.light_energy = 11.0 if wl else 5.5; torch.spot_range = 34 if wl else 20; torch.spot_angle = 33 if wl else 40; spill.light_energy = .42 if torch_on and wl else .26 if torch_on else 0.0; vm_light.light_energy = .55 if torch_on else .16; wm().set_lamp(torch_on)
 	nvg_light.visible = nvg_on
 
+## A mine goes on firm ground in front of you, not on a wall and not in the air.
+var mine_n := 0
+func _lay_mine() -> void:
+	if inv.get("mine", 0) <= 0: hud.toast("NONE LEFT"); return
+	if not is_on_floor() or carrying or riding or no_weapons or busy > .1: return
+	var p := global_position - basis.z * .85; var f := _floor_at(p, .6, .7)
+	if f.is_empty() or _hit(global_position + Vector3.UP * .5, p + Vector3.UP * .5): hud.toast("NO ROOM FOR IT HERE"); return
+	inv.mine -= 1; mine_n += 1; hud.dirty = true; var at: Vector3 = f.position; Net.toss.call_deferred("mine", at, Vector3(Net.me() % 100000, mine_n, rotation.y), f.normal); Mine.lay(at, f.normal, rotation.y, "mine_%d_%d" % [Net.me() % 100000, mine_n]); used.emit("mine")
+
 func _throw(what: String) -> void:
+	if what == "frag" and (no_weapons or carrying): return
 	if inv.get(what, 0) <= 0: hud.toast("NONE LEFT"); return
 	inv[what] -= 1; Net.toss.call_deferred(what, cam.global_position - cam.global_basis.z * .5, -cam.global_basis.z * (11.0 if what == "noisemaker" else 8.5) + Vector3.UP * 2.0 + velocity * .5, Vector3.ONE * 4.0); var t := Throwable.new(); t.kind = what; G.level.add_child(t); t.global_position = cam.global_position - cam.global_basis.z * .5; t.linear_velocity = -cam.global_basis.z * (11.0 if what == "noisemaker" else 8.5) + Vector3.UP * 2.0 + velocity * .5; t.angular_velocity = Vector3(randf(), randf(), randf()) * 9.0; Snd.play("melee", -8); used.emit(what); kick += Vector3(-.05, -.04, 0)
 
@@ -470,28 +542,55 @@ func _weapon(dt: float) -> void:
 	_guard(dt)
 	var id := wid(); var w: Dictionary = G.WEAPONS[id]; var m := wm()
 	if act("w1"): select(0)
-	if act("w2"): select(1)
+	if act("w2"): select(slots.find("pistol"))
+	if act("w3"): select(slots.find("axe"))
 	var aim := held("aim") and state != "melee" and mant.is_empty()
 	mant_w = move_toward(mant_w, 0.0 if mant.is_empty() else 1.0, dt * 5.0); if mant_w > .15: fire_cd = maxf(fire_cd, .08)
-	var sh := shield_node != null and shield_hp > 0 and shield_node.visible
+	if shield_node: shield_node.visible = shield_hp > 0 and id != "axe" and carrying == null # it goes on your back while that arm is full
+	hands.pistol.HandL.visible = shield_node == null and carrying == null # one-handed, for the same reason
+	var sh := shield_node != null and not carrying and id != "axe" and shield_hp > 0 and shield_node.visible
 	shield_up = move_toward(shield_up, 1.0 if sh and aim else 0.0, dt * 4.5); ads = move_toward(ads, 1.0 if aim and not sh and state in ["", "pump"] else 0.0, dt * (5.0 - w_drop * 1.4))
 	if state != "":
 		st += dt; _anim_state(id, w, m)
 		if st >= st_len and state != "": _end_state(id, w)
+	if w.get("melee", false): _axe_ready(); return
 	var pull := held("fire") and trig_ok; var semi: bool = w.auto or not trig
 	if pull and state == "reload" and id == "shotgun" and ammo[id] > 0 and not trig: state = ""; m.parts.Shell.visible = false
 	if pull and semi and fire_cd <= 0 and state == "" and busy < .3:
 		if ammo[id] > 0: _fire(id, w, m)
-		elif not trig: Snd.play("dry", -4); emit_noise(2); hud.toast("EMPTY  -  [%s] RELOAD" % G.key("reload"))
+		elif not trig: Snd.play(_mech("dry"), -4); emit_noise(2); hud.toast("EMPTY  -  [%s] RELOAD" % G.key("reload"))
 	trig = pull
 	if act("reload") and state == "" and ammo[id] < w.mag:
 		if inv.get(w.ammo, 0) > 0 or (id == "shotgun" and inv.get("loose", 0) > 0): _start("reload", w.reload); ads = 0; hud.dirty = true
 		else: hud.toast("NO SPARE AMMO")
 	if act("melee") and state == "": _start("melee", .55); Snd.play("melee", -4)
 
+func _axe_ready() -> void:
+	var pull := held("fire") and trig_ok
+	if (pull and not trig or act("melee")) and state == "" and busy < .3 and fire_cd <= 0: _start("chop", 1.0); Snd.play("axe_swing", -5, randf_range(.94, 1.06))
+	trig = pull
+
+## The blow lands. Something asleep dies without a sound; anything else gets a very bad cut.
+func _chop() -> void:
+	var c := cam.global_position; var f := -cam.global_basis.z; var best := {}
+	for a in [Vector2.ZERO, Vector2(0, -.22), Vector2(-.2, -.1), Vector2(.2, -.1), Vector2(0, -.45), Vector2(-.3, -.3), Vector2(.3, -.3)]:
+		var d: Vector3 = (f + cam.global_basis.x * a.x + cam.global_basis.y * a.y).normalized(); var q := PhysicsRayQueryParameters3D.create(c, c + d * 2.3, 1 | 4 | 16 | 32); q.exclude = [get_rid()]; q.collide_with_areas = true; var h := get_world_3d().direct_space_state.intersect_ray(q)
+		if h.is_empty(): continue
+		var o: Object = h.collider; var t: Object = o if o.has_method("bullet") else (o.get_parent() if o.get_parent() and o.get_parent().has_method("bullet") else null)
+		if t: best = {"t": t, "o": o, "p": h.position, "d": d}; break
+		if a == Vector2.ZERO: best = {"p": h.position, "n": h.normal, "s": o.get_meta("surf", "rock")}
+	used.emit("chop")
+	if best.is_empty(): emit_noise(1.5); fire_cd = .55; kick += Vector3(0, -.05, -.02); return
+	if best.has("t"):
+		Snd.play("axe_hit", -3, randf_range(.92, 1.05)); shake = .35; FX.impact(best.p, -best.d, "flesh")
+		if best.t is Creature: best.t.chop(best.p, best.d)
+		else: best.t.bullet(95.0, best.p, best.d, best.o)
+		emit_noise(3.5) # after the blow, so it is not the thud that wakes it
+	else: Snd.play("axe_rock" if best.s != "wood" else "bash", -3, randf_range(.94, 1.06)); FX.impact(best.p, best.n, best.s); emit_noise(17.0); shake = .5; fire_cd = .45; kick += Vector3(0, 0, .06)
+
 func _fire(id: String, w: Dictionary, m: WeaponModel) -> void:
 	ammo[id] -= 1; fire_cd = 60.0 / w.rpm; stats.shots += 1; fired.emit(id)
-	var sup := m.suppressed; Snd.play(w.snd + ("_sup" if sup else ""), -3.0 if not sup else -6.0, randf_range(.96, 1.04), "Cave"); emit_noise(w.noise * (.30 if sup else 1.0))
+	var sup := m.suppressed; Snd.play(w.snd + ("_sup" if sup else ""), -3.0 if not sup else -6.0, randf_range(.96, 1.04), "Cave"); emit_noise(w.noise * (.30 if sup and not w.has("quiet") else 1.0))
 	var mz: Vector3 = m.global_transform * m.muzzle
 	if not sup: flash.position = cam.to_local(mz); flash.light_energy = 7.0; FX.burst(mz, -cam.global_basis.z, 5, FX.mat("mflash", Color(1, .66, .28), 5.0), .10, 3.0, .05, 0, 25)
 	FX.burst(mz, -cam.global_basis.z, 3, FX.mat("smoke2", Color(.5, .5, .5, .10)), .12, 1.0, .8, .5, 30, true)
@@ -507,10 +606,14 @@ func _fire(id: String, w: Dictionary, m: WeaponModel) -> void:
 	if hitany: stats.hits += 1
 	Net.shot(id, sup, net_hit, net_surf)
 	if G.level.has_method("on_shot"): G.level.on_shot(mz)
-	var grip := .72 if G.loadout.att[id].get("under", "none") == "foregrip" else 1.0; var rc: float = w.recoil * grip * lerpf(1.0, .72, ads)
-	recoil += Vector2(randf_range(-.006, .006), .0125) * rc; kick += Vector3(0, .006, .032) * rc; shake = maxf(shake, .10 * rc); get_tree().create_timer(.35).timeout.connect(func(): Snd.play("casing", -16, randf_range(.9, 1.1)))
+	var grip := .72 if G.loadout.att.get(id, {}).get("under", "none") == "foregrip" else 1.0; var rc: float = w.recoil * grip * lerpf(1.0, .72, ads)
+	recoil += Vector2(randf_range(-.006, .006), .0125) * rc; kick += Vector3(0, .006, .032) * minf(rc, 2.2); if id == "lmg" and ads < .5 and Vector2(velocity.x, velocity.z).length() > 1.0: recoil.x += randf_range(-.010, .010)
+	shake = maxf(shake, .10 * rc); get_tree().create_timer(.35).timeout.connect(func(): Snd.play("casing", -16, randf_range(.9, 1.1)))
 	if id == "shotgun": _start("pump", .55); Snd.play("pump", -6)
 	hud.dirty = true
+
+## The sound of this gun's own parts where there is a recording of them.
+func _mech(n: String) -> String: var q := "%s_%s" % [wid(), n]; return q if ResourceLoader.exists("res://assets/audio/%s.ogg" % q) else n
 
 func _anim_state(id: String, w: Dictionary, m: WeaponModel) -> void:
 	var t := st / st_len
@@ -521,15 +624,18 @@ func _anim_state(id: String, w: Dictionary, m: WeaponModel) -> void:
 				if t > .7 and not st_flags.has("a"): st_flags.a = 1; Snd.play("shell", -4, randf_range(.95, 1.05)); emit_noise(3)
 				return
 			var mg: MeshInstance3D = m.parts.Mag; var r: Vector3 = m.rest.Mag; var out := smoothstep(.16, .34, t) - smoothstep(.46, .66, t); mg.position = r + Vector3(-.03, -.24, .05) * out; mg.visible = not (t > .36 and t < .46)
-			var hl: MeshInstance3D = hands[id].HandL; if hl.visible or shield_node == null: var grab := smoothstep(.04, .16, t) - smoothstep(.70, .84, t); hl.position = (Vector3(-.01, -.115, .175) if id == "carbine" else Vector3(0, -.05, .01)) * grab + Vector3(-.03, -.24, .05) * out
-			if t > .18 and not st_flags.has("a"): st_flags.a = 1; Snd.play("mag_out", -3); emit_noise(3.5)
-			if t > .62 and not st_flags.has("b"): st_flags.b = 1; Snd.play("mag_in", -2); emit_noise(3.5); kick += Vector3(0, .012, 0)
-			if t > .84 and not st_flags.has("c"): st_flags.c = 1; Snd.play("bolt", -3)
-			var bn := "Bolt" if id == "carbine" else "Slide"; m.parts[bn].position = m.rest[bn] + Vector3(0, 0, .04) * sin(clampf((t - .82) / .14, 0, 1) * PI)
+			var hl: MeshInstance3D = hands[id].HandL; if hl.visible or shield_node == null: var grab := smoothstep(.04, .16, t) - smoothstep(.70, .84, t); hl.position = ({"carbine": Vector3(-.01, -.115, .175), "marksman": Vector3(-.01, -.12, .185), "lmg": Vector3(-.05, -.09, .20), "smg": Vector3(-.01, -.14, .105)}.get(id, Vector3(0, -.05, .01))) * grab + Vector3(-.03, -.24, .05) * out
+			if t > .18 and not st_flags.has("a"): st_flags.a = 1; Snd.play(_mech("mag_out"), -3); emit_noise(3.5)
+			if t > .62 and not st_flags.has("b"): st_flags.b = 1; Snd.play(_mech("mag_in") if id != "lmg" else "belt", -2); emit_noise(3.5); kick += Vector3(0, .012, 0)
+			if t > .84 and not st_flags.has("c"): st_flags.c = 1; Snd.play(_mech("bolt"), -3)
+			if m.parts.has("Cover"): m.parts.Cover.rotation.x = 1.15 * (smoothstep(.06, .18, t) - smoothstep(.74, .82, t)) # feed cover up while the belt goes in
+			var bn := "Bolt" if m.parts.has("Bolt") else "Slide"; m.parts[bn].position = m.rest[bn] + Vector3(0, 0, .04) * sin(clampf((t - .82) / .14, 0, 1) * PI)
 		"pump":
 			var k := sin(clampf((t - .15) / .7, 0, 1) * PI); m.parts.Pump.position = m.rest.Pump + Vector3(0, 0, .085 * k); hands.shotgun.HandL.position = Vector3(0, 0, .085 * k)
 		"melee":
 			if t > .35 and not st_flags.has("a"): st_flags.a = 1; _melee_hit()
+		"chop":
+			if t > .40 and not st_flags.has("a"): st_flags.a = 1; _chop()
 
 func _melee_hit() -> void:
 	var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_basis.z * 1.9, 1 | 4 | 16); q.exclude = [get_rid()]; q.collide_with_areas = true; var h := get_world_3d().direct_space_state.intersect_ray(q); emit_noise(8)
@@ -547,18 +653,19 @@ func _end_state(id: String, w: Dictionary) -> void:
 			if ammo[id] < w.mag and (inv.loose > 0 or inv.shells > 0) and not held("fire"): _start("reload", w.reload)
 			else: hands[id].HandL.position = Vector3.ZERO; used.emit("reload")
 		else: inv[w.ammo] -= 1; ammo[id] = w.mag; hud.dirty = true; hands[id].HandL.position = Vector3.ZERO; used.emit("reload")
-	elif was == "heal": inv.medkit -= 1; hp = minf(100, hp + 65); stress = maxf(0, stress - .25); hud.dirty = true; used.emit("medkit")
+	elif was == "heal": inv.medkit -= 1; hp = minf(G.max_hp(), hp + 65); stress = maxf(0, stress - .25); hud.dirty = true; used.emit("medkit")
 	if id == "shotgun": wm().parts.Pump.position = wm().rest.Pump; if was == "pump": hands.shotgun.HandL.position = Vector3.ZERO
 
 func _view(dt: float) -> void:
 	var t: float = stats.time; var v := Vector2(velocity.x, velocity.z).length() if rope.is_empty() else 0.0; var mv := clampf(v / 3.0, 0, 1.5)
-	head.position.y = height + sin(bob * 2.0) * .022 * mv; head.position.x = cos(bob) * .016 * mv + lean * .42; head.position.z = 0.0; head.position += basis.inverse() * ((_p0.lerp(_p1, Engine.get_physics_interpolation_fraction()) - global_position).limit_length(.8)); head.rotation.z = -lean * .24 + (sin(t * .9) * .02 if rope.size() > 0 else 0.0)
+	step_off = lerpf(step_off, 0.0, minf(1.0, dt * 11.0)); head.position.y = height + step_off + sin(bob * 2.0) * .022 * mv; head.position.x = cos(bob) * .016 * mv + lean * .42; head.position.z = 0.0; head.position += basis.inverse() * ((_p0.lerp(_p1, Engine.get_physics_interpolation_fraction()) - global_position).limit_length(.8)); head.rotation.z = -lean * .24 + (sin(t * .9) * .02 if rope.size() > 0 else 0.0)
 	recoil = recoil.lerp(Vector2.ZERO, minf(1, dt * 7.0)); flinch = flinch.lerp(Vector2.ZERO, minf(1, dt * 5.0)); shake = move_toward(shake, 0, dt * 1.6); var trem := stress * .0035 * (1.0 - .4 * ads)
 	cam.rotation = Vector3(recoil.y * 1.6 + flinch.y + sin(t * 13.0) * trem + randf_range(-1, 1) * shake * .012, -recoil.x + flinch.x + cos(t * 11.0) * trem + randf_range(-1, 1) * shake * .012, randf_range(-1, 1) * shake * .01)
-	var id := wid(); var m := wm(); var zoom := 1.0 if m.optic != "scope" else 2.6; var tf: float = G.settings.fov; cam.fov = lerpf(tf, rad_to_deg(2.0 * atan(tan(deg_to_rad(tf) * .5) / (1.22 if zoom == 1.0 else zoom))), ads * ads * (3 - 2 * ads))
+	var id := wid(); var m := wm(); var zoom := 1.0 if m.optic != "scope" else 2.6 if id != "marksman" else 3.8; var tf: float = G.settings.fov; cam.fov = lerpf(tf, rad_to_deg(2.0 * atan(tan(deg_to_rad(tf) * .5) / (1.22 if zoom == 1.0 else zoom))), ads * ads * (3 - 2 * ads))
 	kick = kick.lerp(Vector3.ZERO, minf(1, dt * 11.0)); sway = sway.lerp(Vector2.ZERO, minf(1, dt * 8.0)); var e := ads * ads * (3.0 - 2.0 * ads)
-	var hip: Vector3 = {"carbine": Vector3(.105, -.125, -.27), "shotgun": Vector3(.11, -.130, -.27), "pistol": Vector3(.085, -.135, -.40)}[id]; var ap := Vector3(0, -m.sight, {"carbine": -.21, "shotgun": -.21, "pistol": -.36}[id])
+	var hip: Vector3 = {"carbine": Vector3(.105, -.125, -.27), "shotgun": Vector3(.11, -.130, -.27), "pistol": Vector3(.085, -.135, -.40), "smg": Vector3(.100, -.120, -.31), "marksman": Vector3(.105, -.130, -.25), "lmg": Vector3(.120, -.150, -.24), "axe": Vector3(.20, -.30, -.42)}[id]; var ap := Vector3(0, -m.sight, {"carbine": -.21, "shotgun": -.21, "pistol": -.36, "smg": -.23, "marksman": -.20, "lmg": -.20, "axe": -.42}[id])
 	if m.optic == "scope": ap.z = -.165
+	if id == "axe": ap = hip
 	if shield_node: hip = Vector3(.20, -.15, -.40).lerp(Vector3(.27, -.115, -.42), shield_up)
 	var p := hip.lerp(ap, e); var r := Vector3(0, .035, 0).lerp(Vector3.ZERO, e); var amp := lerpf(1.0, .10, e)
 	p += Vector3(cos(bob) * .012 * mv, -absf(sin(bob)) * .014 * mv + sin(t * 1.5) * .0022, 0) * amp + Vector3(sway.x * .30, -sway.y * .30, 0) * lerpf(1, .2, e) + kick; r += Vector3(kick.z * 1.7 - sway.y * .8 * amp, sway.x * 1.0 * amp, sway.x * .8 * amp)
@@ -570,14 +677,18 @@ func _view(dt: float) -> void:
 		var s := smoothstep(0, .12, k) - smoothstep(.86, 1, k)
 		if id == "shotgun": s = 1.0
 		p += Vector3(-.03, -.015, .02) * s; r += Vector3(.22, .12, -.38 if id != "shotgun" else .30) * s
+	elif state == "chop": # up over the shoulder, then down through it
+		var up_ := smoothstep(0, .30, k) - smoothstep(.34, .44, k); var dn_ := smoothstep(.34, .44, k) - smoothstep(.62, 1.0, k); p += Vector3(.05, .17, .10) * up_ + Vector3(-.24, .02, -.26) * dn_; r += Vector3(.55, -.10, -.35) * up_ + Vector3(-1.75, .35, .45) * dn_
 	elif state == "switch": var sw_ := 1.0 - smoothstep(0, 1, k); p += Vector3(.02, -.22, .05) * sw_; r += Vector3(-.7, 0, 0) * sw_
 	elif state == "melee": var ml_ := sin(k * PI); p += Vector3(-.10, .03, -.20 if shield_node == null else -.05) * ml_; r += Vector3(.1, .9, .3) * ml_
 	elif state == "heal": var hl_ := smoothstep(0, .15, k) - smoothstep(.85, 1, k); p += Vector3(.05, -.30, .05) * hl_; r += Vector3(-.6, 0, 0) * hl_
-	if carrying: p += Vector3(.02, -.03, 0)
+	if id == "axe": r += Vector3(.98, .16, .34)
+	if carrying: p += Vector3(.02, -.03, 0) * (1.0 - e)
 	var low := maxf(busy, mant_w)
 	if low > 0.0: # gun drops out of the way and rocks while the hands are working
 		var bz := low * low * (3.0 - 2.0 * low); p += Vector3(.05, -.20 + sin(t * 9.0) * .006, .06) * bz; r += Vector3(-.55, .1, .12 + sin(t * 9.0) * .02) * bz
 	m.position = p; m.rotation = r
+	hud.scope = smoothstep(.80, .96, ads) if m.optic == "scope" else 0.0; m.visible = hud.scope < .5; if hud.scope > 0.0: hud.scope_off = Vector2(sway.x, sway.y) * 900.0 + Vector2(-recoil.x, recoil.y) * 0.0; hud.scope_x = 3 if id != "marksman" else 4
 	if shield_node and shield_node.visible: var sb_ := sin(k * PI) if state == "melee" else 0.0; shield_node.position = Vector3(-.40, -1.22, -.50).lerp(Vector3(-.03, -.955, -.47), shield_up) + Vector3(cos(bob) * .01 * mv, -absf(sin(bob)) * .012 * mv, 0) + kick * .6 + Vector3(.12, .05, -.28) * sb_; shield_node.rotation = Vector3(-.03, .30, .08).lerp(Vector3(0, 0, 0), shield_up)
 	if carrying: carrying.global_transform = cam.global_transform * Transform3D(Basis.from_euler(Vector3(.05, PI, 0)).scaled(Vector3.ONE * .8), Vector3(-.17, -.52, -.52))
 	hud.post(stress, nvg_on, mask_on, o2)
@@ -605,7 +716,7 @@ func _interact(dt: float) -> void:
 	elif focus.why_not() != "":
 		hold_t = 0.0; hud.prompt(focus.why_not(), 0, true)
 	elif focus.hold <= 0:
-		hud.prompt("[%s]  %s" % [G.key("use"), focus.prompt], 0)
+		hud.prompt("[%s]  %s" % [G.key("use"), focus.text()], 0)
 		if act("use"): focus.fire()
 	else:
 		working = down and not hold_wait
@@ -617,11 +728,14 @@ func _interact(dt: float) -> void:
 			hud.prompt(focus.busy_text(), k)
 			hold_snd -= dt
 			if hold_snd <= 0.0 and not focus.silent: hold_snd = .42; Snd.play("step_metal" + str(randi() % 4), -17, randf_range(1.5, 1.9))
-		else: hud.prompt("HOLD [%s]  %s" % [G.key("use"), focus.prompt], k)
+		else: hud.prompt("HOLD [%s]  %s" % [G.key("use"), focus.text()], k)
 		if hold_t >= focus.hold:
 			hold_t = 0.0; hold_wait = true; hud.done_flash = 1.0; Snd.play("ui_ok", -3, 1.0, "UI"); focus.fire()
 	using = focus != null and down and focus.why_not() == ""; busy = move_toward(busy, 1.0 if working else 0.0, dt * 4.5)
 
 var last_focus: Interact = null
 
-func pick(what: String, n := 1) -> void: inv[what] = int(inv.get(what, 0)) + n; Snd.play("pickup"); hud.toast("+%d %s" % [n, G.GEAR[what][0].to_upper()]); hud.dirty = true; used.emit("pick_" + what)
+const LOOT := ["mags_c", "mags_s", "mags_m", "belt", "shells", "mags_p"]
+func pick(what: String, n := 1) -> void:
+	if what in LOOT and G.level is Mission and randf() < [0.0, .34, .67, 1.0][G.up("loot")]: n += 1
+	inv[what] = int(inv.get(what, 0)) + n; Snd.play("pickup"); hud.toast("+%d %s" % [n, G.GEAR[what][0].to_upper()]); hud.dirty = true; used.emit("pick_" + what)

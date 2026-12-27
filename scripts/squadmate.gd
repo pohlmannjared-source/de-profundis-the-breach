@@ -26,10 +26,12 @@ var wpn := ""
 var local := false        ## `to` is relative to the hoist cage
 var seen := 0.0
 var step := 0.0
+var rise := false         ## down, but able to get up alone
 var got := false
+var here := true          ## in the same level as this machine
 
 func _ready() -> void:
-	add_to_group("mate"); physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	visible = false; add_to_group("mate"); physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	op = OperatorModel.create(Appearance.decode(card.app)); op.loco = true; add_child(op); op.rotation.y = PI # the model faces +Z, players look along -Z
 	op.show_tag(true)
 	torch.spot_range = 26; torch.spot_angle = 30; torch.light_energy = 8.0; torch.light_color = Color(1, .95, .87); torch.shadow_enabled = G.settings.gfx >= 2; torch.light_volumetric_fog_energy = 1.4; add_child(torch); torch.position = Vector3(.12, 1.45, -.35)
@@ -40,11 +42,11 @@ func _ready() -> void:
 func primary() -> String: return card.load.primary
 
 func feed(a: PackedFloat32Array) -> void:
-	flags = int(a[8]); local = flags & 2048; to = Vector3(a[0], a[1], a[2]); yaw = a[3]; pitch = a[4]; height = a[5]; vel = Vector3(a[6], 0, a[7]); hp = a[10]; stress = a[11]; still_t = a[12]; seen = 0.0
-	rope = {"on": 1} if flags & 64 else {}; carrying = flags & 1024; var was := hp <= 0 and down; down = flags & 128; mant = {"on": 1} if flags & 4096 else {}
-	if down != was and Net.host: Net.wipe_check()
-	var w: String = ["pistol", primary() if primary() != "shield" else "pistol"][int(a[9])]
-	if flags & (64 | 128 | 1024): w = "" # hands busy
+	here = int(a[13]) == Net.place(); flags = int(a[8]); local = flags & 2048; to = Vector3(a[0], a[1], a[2]); yaw = a[3]; pitch = a[4]; height = a[5]; vel = Vector3(a[6], 0, a[7]); hp = a[10]; stress = a[11]; still_t = a[12]; seen = 0.0
+	rope = {"on": 1} if flags & 64 else {}; carrying = flags & 1024; var was := hp <= 0 and down; var hope := rise; rise = bool(flags & 16384); down = flags & 128; mant = {"on": 1} if flags & 4096 else {}
+	if (down != was or hope and not rise) and Net.host: Net.wipe_check()
+	var w: String = ["pistol", primary() if primary() != "shield" else "pistol", "axe"][clampi(int(a[9]), 0, 2)]
+	if flags & (64 | 128 | 1024 | 8192): w = "" # hands busy, or nothing drawn
 	if w != wpn: wpn = w; op.arm(w, card.load.att.get(w, {}))
 	if not got: got = true; global_position = goal(); rotation.y = yaw
 
@@ -63,11 +65,11 @@ func _process(dt: float) -> void:
 	op.rig = "down" if down else "rope" if rope.size() > 0 else "carry" if carrying else ""
 	torch.visible = flags & 1 and not down; torch.rotation.x = op.pitch; torch.position.y = height - .27; flash.light_energy = move_toward(flash.light_energy, 0, dt * 70)
 	if shield:
-		shield.visible = not flags & (64 | 128 | 1024 | 256); var k := 1.0 if flags & 32 else 0.0; shield.position = shield.position.lerp(Vector3(-.26, height - 1.52, -.36).lerp(Vector3(-.06, height - 1.36, -.52), k), minf(1, dt * 10)); shield.rotation.y = lerpf(shield.rotation.y, .35 * (1.0 - k), minf(1, dt * 10))
-	visible = not flags & 256
+		shield.visible = wpn != "axe" and not flags & (64 | 128 | 1024 | 256 | 8192); var k := 1.0 if flags & 32 else 0.0; shield.position = shield.position.lerp(Vector3(-.26, height - 1.52, -.36).lerp(Vector3(-.06, height - 1.36, -.52), k), minf(1, dt * 10)); shield.rotation.y = lerpf(shield.rotation.y, .35 * (1.0 - k), minf(1, dt * 10))
+	visible = here and not flags & 256
 	help.enabled = down and not flags & 256; if op.tag: op.tag.text = "%s  %s" % [card.name, "DOWN" if down else "%02d" % op.look.number]; op.tag.position.y = (height + .38 if not down else .9); op.tag.visible = global_position.distance_to(G.player.global_position) < 26.0
 	var sp := vel.length()
-	if sp > .5 and rope.is_empty() and mant.is_empty() and not local:
+	if here and sp > .5 and rope.is_empty() and mant.is_empty() and not local:
 		step += sp * dt
 		if step > (1.15 if height < 1.3 else 1.65 if sp < 3.6 else 2.05): step = 0.0; Snd.here("step_rock" + str(randi() % 4), global_position, -17 if height < 1.3 else (-4 if sp > 3.6 else -9), randf_range(.92, 1.08), 26, 3.0)
 

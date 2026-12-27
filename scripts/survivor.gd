@@ -49,13 +49,19 @@ func hurt(d: float, _from: Vector3, _raw := false, _quiet := false) -> void:
 	hp -= d * .75; Snd.at("impact_flesh", global_position + Vector3.UP, 0); hit.emit()
 	if hp <= 0: hp = 0; down = true; bleed = BLEED; talk.enabled = false; help.enabled = true; G.level.toast("TEO IS DOWN"); Snd.at("cough1", global_position + Vector3.UP * .5, 2, .8, 40, 6)
 
+func _float(dt: float, wd: float) -> void:
+	var up := maxf(0.0, wd - 1.30)
+	if up > 0.0 or lift > 0.0: up = minf(up, maxf(0.0, G.level.headroom(self, 1.0) - 1.88))
+	lift = move_toward(lift, up, dt * (5.0 if lift > up else 1.5)); op.position.y = lift
+
 func leader() -> Node3D:
 	var b: Node3D = null; var bd := 1e9
 	for p in Net.squad(): var d: float = p.global_position.distance_to(global_position); if d < bd: bd = d; b = p
 	return b
 
 func _physics_process(dt: float) -> void:
-	var wd: float = G.level.depth_at(global_position); lift = move_toward(lift, maxf(0.0, wd - 1.30), dt * 1.5); op.position.y = lift
+	if G.level == null: return
+	var wd: float = G.level.depth_at(global_position); _float(dt, wd)
 	if Net.client(): _copy(dt); return
 	var v := Vector3.ZERO; var l := leader(); var crouch := not found
 	if down:

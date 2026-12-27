@@ -17,19 +17,23 @@ var hunters := 0
 var calm := 0.0
 var lvl_t := 0.0
 static var kept := {}
+const BYP := Vector3(25.95, -.02, 27.85)   ## where Kilo closed off the fissure
+var below := false        ## the lower level has been populated
+var cracks := []          ## what waits in the walls of the drill chamber: [mark number, creatures]
 var rec_by := -1          ## who carries the recorder: -1 not found yet, 0 lying somewhere, otherwise a peer id
 var segs := []
 var gen_i: Interact
 var cd_t := 0.0           ## countdown shown while the hoist comes back
 var cd_len := 0.0
 
-func events() -> Array: return super() + ["_hoist", "_gate", "_ridef", "_spook", "_segs_gone", "_power_on", "_lights", "_swing", "_charge_set", "_cp", "_rec", "_quake", "collapse", "_boom", "_bell", "_landed", "_shake", "_music", "_leave", "_go_up", "_go_down_deep", "_got_fuse", "_rope_down"]
-func requests() -> Array: return ["_ask_put", "on_shot"]
+func events() -> Array: return super() + ["_hoist", "_gate", "_ridef", "_spook", "_segs_gone", "_power_on", "_lights", "_swing", "_charge_set", "_cp", "_rec", "_quake", "collapse", "_boom", "_bell", "_landed", "_shake", "_music", "_leave", "_go_up", "_go_down_deep", "_got_fuse", "_rope_down", "_dust"]
+func requests() -> Array: return super() + ["_ask_put", "on_shot"]
 func _hoist(y: float, v: float) -> void: hoist.travel(y, v)
 func _gate(on: bool) -> void: hoist.gate(on)
 func _ridef(on: bool) -> void: hoist.ride = on
 func _spook() -> void: player.stress = .5
 func _segs_gone() -> void:
+	hoist.top = 9.2
 	for q in segs: q.queue_free()
 	segs.clear()
 func _lights(g: String, on: bool) -> void: L.set_group(g, on)
@@ -66,12 +70,6 @@ func start(c: int) -> void:
 	var c0 := _wander(m("cr_camp"), 3.0); c0.st = Creature.DORMANT; blast.opened.connect(func(loud): if loud and is_instance_valid(c0) and c0.alive: c0.stagger(3.0, Vector3.RIGHT))
 	[_ride, _have_fuse, _to_door, _camp, _descend, _drill, _bypass, _hold_out][c].call()
 
-func _spread(at: Vector3) -> void: ## squadmates start side by side, never inside a wall
-	var i := Net.roster.keys().find(Net.me())
-	for k in 24:
-		var p := at + Vector3(cos(k * 2.4), 0, sin(k * 2.4)) * (.35 + k * .06) if k + i > 0 else at
-		if k % maxi(1, Net.size) == i and player._fits(p, 1.6) and player._floor_at(p, .5, .6): player.global_position = p; return
-
 func m0(n: String) -> Vector3: return peek("mission1", n)
 
 func save_cp(n: int) -> void: ev("_cp", [n])
@@ -88,6 +86,7 @@ func _statics() -> void:
 	for k in ["am4", "am5", "am6", "am7", "am8"]: item(m(k), "ammobox", _ammo(), 2, "Take ammunition")
 	for k in ["med4", "med5", "med6"]: item(m(k), "medkit", "medkit", 1, "Take trauma kit")
 	for k in ["bat2", "bat3"]: item(m(k), "battery", "battery", 1, "Take battery")
+	pistol_ammo(["med1", "am4", "med4", "am6", "am8"]); noisemakers(["am2", "bat2", "med5", "am7"]); salvage()
 	doc(m("log4"), "Pump station 2, shift book", "Pumps off since the 9th. No sense keeping water out of a place nobody will sleep in.\n\nKilo took a fuse out of the generator so nobody could start it by accident. Priya said the noise [i]teaches them where we live[/i].\n\nSpare is on this table. If you need it that badly, you already know what it will cost.")
 	doc(m("log5"), "Crew quarters, note under a mug", "The little ones came first. We thought: vermin. Benno put out food.\n\nThey don't bite hard. That isn't what they are for. They find you, and then they [i]call[/i].")
 	doc(m("log6"), "Winch box, taped inside the lid", "WINCH: PULL TO LOWER ROPE. IT SCREAMS LIKE HELL.\n\nWe wind the rope up when we are not on it. Something tried to use it.")
@@ -101,13 +100,15 @@ func _statics() -> void:
 	ci.gate = func(): return "" if rec_got else "Not without the recorder"
 	gen_i = Interact.make(self, tag("gen").to_global(Vector3(-.45, 1.2, .35)), Vector3(.9, .8, .6), "Fit the fuse and start the generator (very loud)", func(): _power(); if blast.open: toast("POWER RESTORED"), 2.2, true).share("gen"); gen_i.gate = func(): return "" if fuse else "The main fuse has been taken out"
 	lever_tick(gen_i, tag("gen"), 0.0, .9); _rec_setup()
-	# the north fissure is boarded up with rock until the ground moves
-	for o in [Vector3(-.3, 0, 0), Vector3(.7, .4, .3), Vector3(-.8, .9, -.2), Vector3(.2, 1.2, .1)]: byp.append(_rock(m("byp") + o, 1.05))
+	# Kilo boarded up the north fissure. The ground takes the boards down
+	var bw: Node3D = LevelLoader.fetch("barricade").instantiate(); add_child(bw); bw.global_position = BYP; bw.rotation.y = deg_to_rad(18.4); byp.append(bw); var bs := StaticBody3D.new(); bs.set_meta("surf", "wood"); bs.set_meta("no_mantle", true); bw.add_child(bs)
+	for q in [[Vector3(4.6, 3.6, .40), Vector3(0, 1.7, -.05)], [Vector3(3.8, .45, .5), Vector3(0, .2, .32)]]: var c := CollisionShape3D.new(); var x := BoxShape3D.new(); x.size = q[0]; c.shape = x; c.position = q[1]; bs.add_child(c)
+	var rl := OmniLight3D.new(); bw.add_child(rl); rl.position = Vector3(-.55, 2.28, .35); rl.light_color = Color(1, .10, .05); rl.light_energy = .7; rl.omni_range = 4.0; L.flickers.append(rl); rl.set_meta("e", .7)
 	var f := FogVolume.new(); f.size = Vector3(11, 3.4, 7); var fm := FogMaterial.new(); fm.density = .22; fm.albedo = Color(.55, .62, .35); f.material = fm; add_child(f); f.global_position = m("gas") + Vector3.UP; gasfog = f; Snd.loop3d("gas", f, -9, 15)
 	for t in ["wl_station", "wl_j1", "wl_door"]: L.set_lamp(tag(t), t == "wl_station")
 	_door_setup(); _rope_setup()
 
-func _ammo() -> String: return {"carbine": "mags_c", "shotgun": "shells", "shield": "mags_p"}[G.loadout.primary]
+func _ammo() -> String: return G.WEAPONS[G.loadout.primary].get("ammo", "mags_p")
 
 func _rock(p: Vector3, s: float) -> Node3D:
 	var r: Node3D = LevelLoader.fetch("rubble").instantiate(); add_child(r); r.global_position = p; r.scale = Vector3.ONE * s; r.rotation = Vector3(randf_range(-.3, .3), randf() * TAU, randf_range(-.3, .3)); var b := StaticBody3D.new(); var c := CollisionShape3D.new(); var sp := SphereShape3D.new(); sp.radius = 1.15; c.shape = sp; c.position.y = .3; b.add_child(c); r.add_child(b); return r
@@ -117,44 +118,76 @@ func _ride_set() -> void:
 	for k in 6: var s: Node3D = LevelLoader.fetch("shaftseg").instantiate(); add_child(s); s.position.y = 8.6 + k * 10; segs.append(s); var l := OmniLight3D.new(); l.position = Vector3(1.8, 4, 1.7); l.light_color = Color(1, .55, .25); l.light_energy = 2.2 if k % 2 == 0 else .6; l.omni_range = 8; s.add_child(l)
 
 func _ride() -> void:
-	objective("Dead Air", "Ride the hoist down to Level 640."); await wait(1.0); ev("_hoist", [0.0, 3.1]); say("Vance", "Hoist two moving. Radio check. You'll lose me below five hundred, so listen now."); say("Vance", "Kilo's camp is east of the station, behind Bulkhead 04. The door needs power, or a charge. Generator's west."); say("Vance", "If you hear clicking, stand still. If it stops, stand stiller.")
+	objective("Dead Air", "Ride the hoist down to Level 640."); await wait(1.0); ev("_hoist", [0.0, 3.1]); say("Vance", "Hoist two moving. Radio check. You'll lose me below five hundred, so listen now."); say("Vance", "Kilo's camp is east of the station, behind Bulkhead 04. The door needs power, or a charge. Generator's west.");
 	await wait(12); if not over: Snd.at("cr_scream1", Vector3(0, -6, 0), -4, .7, 90, 10); ev("_spook")
 	await hoist.arrived; ev("_gate", [true]); await wait(.8); say("Mercer", "That's Level 640. Topside, she's down. I'm bringing the cage back up so nothing rides it. Call it when you've got the box."); objective("Restore power", "Find Generator Hall 2, west of the junction."); mark(m("j1") + Vector3.UP * 1.4, "JUNCTION")
 	await until(func(): return Net.squad().size() > 0 and Net.squad().all(func(q): return q.global_position.distance_to(m("hoist")) > 3.2 and q.global_position.y < 3)); await wait(2.0); ev("_ridef", [false]); ev("_gate", [false]); await wait(1.4); ev("_hoist", [34.0, 4.0]); await until(func(): return hoist.n.position.y > 20 and anyone(func(q): return q.global_position.z > 9)); ev("_segs_gone")
-	_wander(m("cr_west"), 4.0); await until(func(): return anyone(func(q): return q.global_position.z > 20.5)); var c := Creature.spawn(m("cr_glimpse0") + Vector3.UP * .1, Creature.SCRIPT, -PI / 2); c.script_to = m("cr_glimpse1"); Snd.at("cr_click1", m("j1"), 2); c.script_done = func(): c.queue_free()
+	_wander(m("cr_west"), 4.0); await until(func(): return anyone(func(q): return q.global_position.z > 20.5)); var c := Creature.spawn(m("cr_glimpse0") + Vector3.UP * .1, Creature.SCRIPT, -PI / 2); c.script_to = m("cr_glimpse1"); Snd.at("cr_click1", m("j1"), 2); c.script_done = _slip_away.bind(c)
 	c.hearing = 0; await until(func(): return near(m("j1"), 3.5)); mark(m("gen") + Vector3(1.4, 1.2, .8), "GENERATOR"); say("You", "West. Water in the tunnel. Of course there is."); if Net.size > 2: _wander(m("cr_gen"), 5.0)
 	_gen_wait()
 
-func _wander(p: Vector3, r := 6.0) -> Creature: var c := Creature.spawn(p + Vector3.UP * .1, Creature.WANDER, randf() * TAU); c.roam = r; return c
+func _wander(p: Vector3, r := 6.0) -> Creature: var c := Creature.spawn(p + Vector3.UP * .1, Creature.WANDER, randf() * TAU); c.roam = r; _through(c, p, 0); return c
+
+## Once a mission is under way nothing appears out of the air: it crawls out of the burrow that belongs to that spot,
+## or out of the next one along if somebody is standing in front of it.
+var burrows := []         ## [mark, far end, bend, mouth]
+var last_hole := []
+func _through(c: Creature, p: Vector3, i: int) -> void:
+	if lvl_t < 4.0: return
+	if burrows.is_empty(): for k in L.marks: if String(k).begins_with("ho_"): var n := String(k).substr(3); burrows.append([m(n), m("hv_" + n), m("hb_" + n), m(k)])
+	if i == 0 or last_hole.is_empty():
+		var own := burrows.filter(func(b): return b[0].distance_to(p) < .7); var l := burrows.filter(func(b): return absf(b[3].y - p.y) < 3.5 and b[3].distance_to(p) < 24.0); l.sort_custom(func(a, b): return a[3].distance_squared_to(p) < b[3].distance_squared_to(p)); l = (own + l).filter(func(b): return not anyone(func(q): return q.global_position.distance_to(b[3]) < 5.0)); last_hole = l[0] if l.size() else []
+		if last_hole.size(): var o: Vector3 = last_hole[3]; _hole_noise(c, o)
+	if last_hole.size(): c.burrow([last_hole[1], last_hole[2], last_hole[3]], p, i * .8)
+func _hole_noise(c: Creature, o: Vector3) -> void:
+	await get_tree().physics_frame; await get_tree().physics_frame
+	if is_instance_valid(c) and c.hole.size() and anyone(func(q): return q.global_position.distance_to(o) < 40.0): Snd.at("rocks", o, -9, 1.4, 40, 4); ev("_dust", [o])
 
 ## Runts: `n` of them around a point. More people, bigger litters.
 func _pack(at: String, n: int, state := Creature.WANDER) -> Array:
 	var a := []
-	for i in n + (Net.size - 1) / 2:
+	for i in n + (Net.size - 1) / 2 + int(round(n * float(G.dif().more) * .8)):
 		var p := m(at) + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * (.5 + .28 * i); var h := player._hit(m(at) + Vector3.UP * .8, p + Vector3.UP * .8); if h: p = m(at)
-		var c := Creature.spawn(p + Vector3.UP * .1, state, randf() * TAU, Creature.RUNT); c.roam = 4.0; a.append(c)
+		var c := Creature.spawn(p + Vector3.UP * .1, state, randf() * TAU, Creature.RUNT); c.roam = 4.0; a.append(c); _through(c, m(at), i)
 	return a
 
 ## Those far behind lose interest and wander off, so the way back is not a wall of them.
-func _cull(keep: int) -> void:
-	var far := get_tree().get_nodes_in_group("creature").filter(func(c): return c != mother and c.alive and not anyone(func(q): return Vector2(q.global_position.x - c.global_position.x, q.global_position.z - c.global_position.z).length() < (40.0 if absf(q.global_position.y - c.global_position.y) < 8.0 else 8.0))); far.shuffle()
+func _cull(keep: int, above := -99.0) -> void:
+	var far := get_tree().get_nodes_in_group("creature").filter(func(c): return c != mother and c.alive and not c.held and c.global_position.y > above and not anyone(func(q): return Vector2(q.global_position.x - c.global_position.x, q.global_position.z - c.global_position.z).length() < (40.0 if absf(q.global_position.y - c.global_position.y) < 8.0 else 8.0))); far.shuffle()
 	for c in far.slice(keep): c.queue_free()
 
 func _hunt(cs: Array, to: Vector3) -> void: for c in cs: c.st = Creature.HUNT; c.target = to; c.heard_t = 0.0
 
 func _pop_west(c: int) -> void: ## crew quarters, pump station and the flooded tunnel
-	_pack("q3", 3, Creature.DORMANT); _wander(m("q1"), 4.0); _pack("q2", 2)
-	if c == 0: _wander(m("p4"), 2.0).st = Creature.DORMANT; _pack("p2", 2, Creature.DORMANT); _pack("p3", 2)
+	_pack("q3", 2, Creature.DORMANT); _wander(m("q1"), 4.0); _pack("q2", 2)
+	if c == 0: _pack("p2", 2, Creature.DORMANT)
 
-func _pop_sort(c: int) -> void: ## the sorting hall
-	_pack("s1", 3); _wander(m("s5"), 5.0)
-	if c == 3: _wander(m("s2"), 2.0).st = Creature.DORMANT
+func _pop_sort(_c: int) -> void: ## the sorting hall
+	_pack("s1", 2); _wander(m("s5"), 5.0)
 
-func _pop_nest() -> void: ## everything below the drill chamber
-	var a := _wander(m("cr_d1"), 3); a.st = Creature.DORMANT; _wander(m("cr_d3"), 5.0); _wander(m("cr_d2"), 3).st = Creature.DORMANT; _pack("n8", 2); _wander(m("n7"), 5.0); _wander(m("n4"), 2.0).st = Creature.DORMANT
-	_pack("n6", 3, Creature.DORMANT); _pack("n3", 3); _pack("n5", 2, Creature.DORMANT)
+func _pop_nest() -> void: ## everything below, in place before anybody can see it
+	if below: return
+	below = true; var a := _wander(m("cr_d1"), 3); a.st = Creature.DORMANT; _pack("n8", 2); _wander(m("n7"), 5.0)
+	_pack("n6", 2, Creature.DORMANT); _pack("n3", 3)
 	mother = Creature.spawn(m("n1") + Vector3.UP * .1, Creature.DORMANT, 1.2, Creature.MATRIARCH); mother.roam = 4.0
-	if Net.size > 1: _wander(m("n2"), 5.0)
+	if Net.size > 2: _wander(m("n2"), 5.0)
+
+## The drill chamber: black cracks in the walls, and things asleep at the back of them. You hear them first.
+func _in_crack(i: int, runts: int) -> void:
+	var p := m("cv%d" % i) + Vector3.UP * .1; var y := (m("co%d" % i) - p); var cs := []
+	for k in maxi(1, runts): var c := Creature.spawn(p + y.normalized() * .75 * k, Creature.SCRIPT, atan2(-y.x, -y.z), Creature.RUNT if runts else Creature.ADULT); c.script_to = c.global_position; c.held = true; cs.append(c)
+	cracks.append([i, cs])
+func _crawl_out() -> void: ## host, once somebody is standing in there
+	var T := [7.0, 9.0, 12.0]
+	for q in cracks:
+		await wait(T.pop_front()); if over: return
+		var at := m("co%d" % q[0]) + Vector3.UP * .5; q[1] = q[1].filter(func(c): return is_instance_valid(c) and c.alive and c.held and c.st == Creature.SCRIPT); if q[1].is_empty(): continue
+		Snd.at("rocks", at, -11, 1.5, 40, 4); Snd.at("cr_click%d" % (randi() % 3), m("cv%d" % q[0]), 1, .85, 45, 6); ev("_dust", [at]); await wait(2.4)
+		for c in q[1]:
+			if not is_instance_valid(c) or not c.alive: continue
+			c.held = false; c.script_v = 1.25; c.script_to = m("co%d" % q[0]) - (m("cv%d" % q[0]) - m("co%d" % q[0])).normalized() * .9; c.script_done = func(): c.home = c.global_position; c.roam = 5.0
+			await wait(1.3)
+func _dust(p: Vector3) -> void: FX.burst(p + Vector3.UP * .5, Vector3.DOWN, 14, FX.mat("smoke", Color(.12, .11, .10, .55)), .7, .8, 2.0, .2, 90, true)
 
 func _gen_wait() -> void:
 	await until(func(): return fuse or power or blast.open or near(m("gen"), 4.5))
@@ -217,11 +250,14 @@ func _rope_down(quick: bool) -> void:
 	if not quick: Snd.here("lever", m("winch"), 2); player.shake = .4; var w := Snd.loop3d("hoist", tag("winchbox"), 2, 60, 9); w.pitch_scale = 1.5; Snd.here("cr_scream0", m("s4"), -6, 1.0, 80, 9); await wait(4.5); if is_instance_valid(w): w.queue_free()
 
 func _descend() -> void:
-	objective("The drill chamber", "The rope is down. The shaft is at the back of Kilo's camp.\nIt's sixteen metres."); mark(m("rap_top") + Vector3.UP * 1.2, "ROPE"); await until(func(): return anyone(func(q): return q.rope.size() > 0)); unmark(); await until(func(): return anyone(func(q): return q.global_position.y < -4.5)); _climber()
+	objective("The drill chamber", "The rope is down. The shaft is at the back of Kilo's camp.\nIt's sixteen metres."); mark(m("rap_top") + Vector3.UP * 1.2, "ROPE"); await until(func(): return anyone(func(q): return q.rope.size() > 0)); unmark(); _cull(4); _pop_nest(); _fill_cracks()
 	await until(func(): return anyone(func(q): return q.global_position.y < -15.4 and q.rope.is_empty())); save_cp(5); _drill()
 
-func _climber() -> void:
-	Snd.at("cr_scream0", m("rap_bot"), 2, 1, 60, 8); say("You", "Something's on the wall. It's coming up."); var c := Creature.spawn(m("cr_climb") + Vector3(-.15, 0, 0), Creature.CLIMB, 0); c.rotation = Vector3(PI / 2, 0, 0); c.look_at_from_position(m("cr_climb"), m("cr_climb") + Vector3.UP, Vector3.LEFT); c.tough = .8
+func _fill_cracks() -> void: _in_crack(1, 0); _in_crack(2, 2); if Net.size > 1: _in_crack(3, 0)
+
+func _slip_away(c: Creature) -> void: ## across the tunnel and into the wall
+	c.st = Creature.SCRIPT; c.script_v = 3.0; c.script_to = m("ho_cr_h2"); await until(func(): return not is_instance_valid(c) or c._close(m("ho_cr_h2"), 1.0)); if not is_instance_valid(c) or not c.alive: return
+	c.st = Creature.SCRIPT; c.script_done = Callable(); c.burrow([c.global_position, m("hb_cr_h2"), m("hv_cr_h2")], m("hv_cr_h2")); await until(func(): return not is_instance_valid(c) or c.hole.is_empty()); if is_instance_valid(c) and c.alive: c.queue_free()
 
 func _rope_setup() -> void:
 	var p := m("rap"); var t := m("rap_top"); var top := func(): player.global_position = t + Vector3(-.9, .1, 0); used["top"] = 1
@@ -229,12 +265,13 @@ func _rope_setup() -> void:
 	Interact.make(self, m("rap_bot") + Vector3(0, 1.2, 0), Vector3(.5, 1.7, .5), "Clip on and climb", func(): player.attach_rope(p, .1, m("rap_bot").y + .05, Callable(), top), .6)
 
 func _drill() -> void:
-	_cull(6); _pop_nest(); objective("The recorder", "Kilo set it up at the east end of the drill chamber.\nThey are down here. Go quietly."); mark(m("cradle") + Vector3.UP * .6, "RECORDER")
+	_cull(4, -8.0); if not below: _pop_nest(); _fill_cracks()
+	_crawl_out(); objective("The recorder", "Kilo set it up at the east end of the drill chamber.\nThey are down here. Go quietly."); mark(m("cradle") + Vector3.UP * .6, "RECORDER")
 	await until(func(): return near(m("cradle"), 3.2) or rec_by >= 0 or near(m("nestin"), 6.0))
 	if rec_by < 0: say("You", "The cradle's empty. Something dragged it. Something that thought it was alive."); objective("The nest", "Follow the drag marks down and find the recorder.\n[color=#ff6a4d]Something very large is asleep in there. Do not wake it.[/color]"); mark(m("rec") + Vector3.UP * .6, "SIGNAL")
 	await until(func(): return rec_by >= 0); say("You", "Got it. It's still warm."); objective("Get out", "Carry the recorder back up the rope.\nWhoever carries it only has the pistol. %s puts it down." % G.key("use")); mark(m("rap_bot") + Vector3.UP * 1.2, "ROPE")
 	await wait(2.5); Snd.at("rumble", m("rec"), 4, 1.0, 80, 12); ev("_shake", [1.4]); G.make_noise(m("rec"), 19.0, self); await wait(3.0); if is_instance_valid(mother) and mother.alive: Snd.at("cr_scream1", mother.global_position, 0, .82, 90, 12)
-	await until(func(): return tag("recorder").global_position.y > -3.0); await until(func(): return anyone(func(q): return q.global_position.y > -1.0 and q.rope.is_empty())); save_cp(6); _cull(4); _bypass()
+	await until(func(): return tag("recorder").global_position.y > -3.0); await until(func(): return anyone(func(q): return q.global_position.y > -1.0 and q.rope.is_empty())); save_cp(6); _cull(3); _bypass()
 
 # ---- the recorder: one of it, carried by one operator, put down with F anywhere and picked up again wherever it lies
 var rec_i: Interact
@@ -269,7 +306,7 @@ func _process(_dt: float) -> void: # a squadmate is carrying it
 func _bypass() -> void:
 	if not rec_got: take_recorder()
 	objective("Get out", "Return to the hoist."); mark(m("door_out") + Vector3.UP, "BULKHEAD 04"); await until(func(): return anyone(func(q): return q.global_position.x < 30.5)); quake(); await wait(3.6); say("You", "The east tunnel's gone. There's air coming from the north side."); objective("Find another way", "A fissure has opened on the north side of the camp.\n[color=#ff6a4d]Dead air and methane. Mask on. Do not fire.[/color]"); mark(m("byp") + Vector3.UP * .8, "FISSURE")
-	_wander(m("cr_e1"), 2.5).st = Creature.LISTEN; _wander(m("cr_e2"), 3.0); _pack("cr_e1", 3); await until(func(): return near(m("crawl"), 7.5)); if not player.mask_on: say("You", "I can't smell anything. That's the problem.")
+	_wander(m("cr_e2"), 3.0); _pack("cr_e1", 2); await until(func(): return near(m("crawl"), 7.5)); if not player.mask_on: say("You", "I can't smell anything. That's the problem.")
 	mark(m("gas") + Vector3.UP, "THROUGH")
 	await until(func(): return anyone(func(q): return q.global_position.x < 13.5 and q.global_position.y > -5)); mark(m("exit") + Vector3.UP, "TUNNEL"); await until(func(): return near(m("exit"), 3.0)); save_cp(7); _hold_out()
 
@@ -279,6 +316,7 @@ func _quake() -> void:
 
 func collapse() -> void:
 	for b in byp: if is_instance_valid(b): b.queue_free()
+	if byp.size(): var br: Node3D = LevelLoader.fetch("barricade_broken").instantiate(); add_child(br); br.global_position = BYP; br.rotation.y = deg_to_rad(18.4)
 	byp.clear()
 	for o in [Vector3(0, 0, 0), Vector3(.4, .9, -.6), Vector3(-.3, .8, .8), Vector3(.1, 1.7, 0), Vector3(1.4, .2, .5), Vector3(-1.3, .1, -.5)]: _rock(m("collapse") + o, 1.5)
 
@@ -302,7 +340,7 @@ func _hold_out() -> void:
 ## Waves while the cage comes down. More operators: a longer wait, more of them, closer together.
 func _call() -> void:
 	unmark(); Snd.at("lever", tag("callbox").global_position); say("Mercer", "I hear you! Cage is coming. Forty-five seconds. That bell is going to bring all of them." if Net.size < 2 else "I hear you! Cage is coming, but slow with that many of you. That bell is going to bring all of them."); objective("Hold", "Survive until the hoist arrives.\nWhoever has the recorder can put it down with %s." % G.key("use")); G.make_noise(m("station"), 80.0, self)
-	var n := Net.size; var T := 45.0 + 7.0 * (n - 1); ev("_bell", [T]); var t := 0.0; var from := ["cr_h1", "cr_h2", "cr_h1", "cr_e2", "cr_h1", "cr_h2"]; var wave := []; var total := 8 + 3 * (n - 1); var cap := 3.0 + n; var queen := false
+	var n := Net.size; var T := 45.0 + 7.0 * (n - 1); ev("_bell", [T]); var t := 0.0; var from := ["cr_h1", "cr_h2", "cr_h1", "cr_e2", "cr_h1", "cr_h2"]; var wave := []; var total := 8 + 3 * (n - 1) + int(6 * G.dif().more); var cap := 3.0 + n + 2.0 * float(G.dif().more); var queen := false
 	for i in total: wave.append([2.0 + (T - 9.0) * i / float(total - 1 if total > 1 else 1), from[i % 6]])
 	while t < T:
 		await get_tree().physics_frame; var dt := get_physics_process_delta_time(); t += dt
@@ -321,6 +359,17 @@ func _bell(T: float) -> void: Snd.bed("music", "mus_hunt", -4, "Music", .5); al 
 func _landed() -> void:
 	cd_t = 0.0; hud.bar = {}; hoist.speed = 0.0; hoist.n.position.y = 0; hoist.goal = 0; Snd.here("shield_hit", hoist.n.global_position, 2, .7); if is_instance_valid(al): al.queue_free()
 	hoist.gate(true); hoist.lever.prompt = "Close the gates"; hoist.lever.hold = 0.0; hoist.lever.gate = _lever_gate; hoist.lever.action = _decide; hoist.lever.share("lever"); hoist.lever.enabled = true
+	_resupply()
+
+## The cage never comes down empty: three magazines for whatever you carry, two for the pistol and a cell. One issue each.
+func _resupply() -> void:
+	var bx: Node3D = hoist.n.get_node_or_null("Resupply"); if bx == null: return
+	var i := Interact.make(hoist.n, bx.global_position + Vector3.UP * .22, Vector3(.6, .5, .8), "Take your resupply", Callable(), .5, true); i.busy = "Restocking"
+	i.action = func():
+		var a := _ammo(); var n := 5 if a == "shells" else 3
+		player.inv[a] = int(player.inv.get(a, 0)) + n; player.inv.mags_p = int(player.inv.get("mags_p", 0)) + 2; player.inv.battery = int(player.inv.get("battery", 0)) + 1
+		var lid: Node3D = bx.find_children("Lid", "MeshInstance3D", true, false)[0]; create_tween().tween_property(lid, "rotation:x", deg_to_rad(-98), .5).set_trans(Tween.TRANS_SINE)
+		Snd.play("pickup"); hud.toast("+%d %s   +2 PISTOL MAGS   +1 BATTERY" % [n, G.GEAR[a][0].to_upper()]); hud.dirty = true; player.used.emit("resupply")
 
 func _lever_gate() -> String:
 	if not hoist.inside(tag("recorder").global_position) and not (rec_by > 0 and rec_by == Net.me()): return "The recorder is still out there"
@@ -342,7 +391,7 @@ func _go_up() -> void:
 
 func _go_down_deep() -> void:
 	hoist.ride = true; player.riding = true; player.collision_mask = 0; hoist.travel(-30, 3.0); hud.say("Mercer", "That's the wrong way. Hey. That's the wrong way!"); await wait(5.5); hud.fade_out(2.0); await wait(2.4); G.progress.mission1 = true; G.progress.sel = G.next(); G.progress.runs += 1; G.progress.deepest = maxi(int(G.progress.deepest), 640); G.save()
-	Deep.carry = {"inv": player.inv.duplicate(), "ammo": player.ammo.duplicate(), "battery": player.battery, "mask": player.mask_air, "stats": player.stats.duplicate(), "level": "mission2"}
+	Deep.carry = {"inv": player.inv.duplicate(), "ammo": player.ammo.duplicate(), "battery": player.battery, "mask": player.mask_air, "stats": player.stats.duplicate(), "level": "mission2", "pack": player.pack.duplicate(true)}
 	if not Net.on: G.main.go("mission2")
 	elif Net.host: await wait(1.0); Net.begin("mission2", 0) # everyone is carried straight on
 
