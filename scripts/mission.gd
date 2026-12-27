@@ -33,7 +33,6 @@ func _gate(on: bool) -> void: hoist.gate(on)
 func _ridef(on: bool) -> void: hoist.ride = on
 func _spook() -> void: player.stress = .5
 func _segs_gone() -> void:
-	hoist.top = 9.2
 	for q in segs: q.queue_free()
 	segs.clear()
 func _lights(g: String, on: bool) -> void: L.set_group(g, on)
@@ -50,6 +49,7 @@ func start(c: int) -> void:
 	if c > 0 and kept.get("level", "") == "mission1": player.inv = kept.inv.duplicate(); player.ammo = kept.ammo.duplicate(); player.battery = maxf(kept.battery, 45); player.mask_air = maxf(kept.mask, 40); player.stats = kept.stats.duplicate(); if player.inv.medkit < 1: player.inv.medkit = 1
 	var nav := NavigationRegion3D.new(); if ResourceLoader.exists("res://assets/levels/mission1_nav.res"): nav.navigation_mesh = load("res://assets/levels/mission1_nav.res")
 	add_child(nav); player.used.connect(func(w): used[w] = used.get(w, 0) + 1); G.noise.connect(_calm); Snd.bed("amb", "amb_deep", -8); L.set_group("power", false); L.set_group("wl_camp", true); L.set_group("wl_camp2", false)
+	AutoDoor.fit(self, true)
 	hoist = Hoist.wrap(tag("cage_m")); blast = Bulkhead.wrap(tag("door04")); _statics()
 	var w := MeshInstance3D.new(); w = get_tree().get_first_node_in_group("water"); if w: Snd.loop3d("water", w, -14, 18)
 	if c == 0: _ride_set()
@@ -115,7 +115,7 @@ func _rock(p: Vector3, s: float) -> Node3D:
 
 func _ride_set() -> void:
 	hoist.n.position.y = 58.0; hoist.goal = 58.0; hoist.gate(false, true); hoist.lever.enabled = false; var i := maxi(0, Net.roster.keys().find(Net.me())); player.global_position = Vector3([0.0, .8, -.8, 0.0][i % 4], 58.08, [-.2, -.2, -.2, .7][i % 4]); player.rotation.y = PI
-	for k in 6: var s: Node3D = LevelLoader.fetch("shaftseg").instantiate(); add_child(s); s.position.y = 8.6 + k * 10; segs.append(s); var l := OmniLight3D.new(); l.position = Vector3(1.8, 4, 1.7); l.light_color = Color(1, .55, .25); l.light_energy = 2.2 if k % 2 == 0 else .6; l.omni_range = 8; s.add_child(l)
+	for k in 6: var s := Node3D.new(); add_child(s); s.position.y = 8.6 + k * 10; segs.append(s); var l := OmniLight3D.new(); l.position = Vector3(1.8, 4, 1.7); l.light_color = Color(1, .55, .25); l.light_energy = 2.2 if k % 2 == 0 else .6; l.omni_range = 8; s.add_child(l)
 
 func _ride() -> void:
 	objective("Dead Air", "Ride the hoist down to Level 640."); await wait(1.0); ev("_hoist", [0.0, 3.1]); say("Vance", "Hoist two moving. Radio check. You'll lose me below five hundred, so listen now."); say("Vance", "Kilo's camp is east of the station, behind Bulkhead 04. The door needs power, or a charge. Generator's west.");
@@ -220,6 +220,7 @@ func _power_on(quick: bool) -> void:
 	var g := tag("gen"); Snd.loop3d("genset", g, 0, 48, 6)
 	if not quick: Snd.here("lever", g.global_position); await wait(.7); player.shake = .5
 	L.set_group("power", true); for t in ["wl_j1", "wl_door"]: L.set_lamp(tag(t), true)
+	AutoDoor.power(self)
 	if not quick: await wait(1.2); Snd.play("sting", -4)
 
 func _to_door() -> void:

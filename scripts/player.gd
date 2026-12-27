@@ -93,7 +93,7 @@ func _ready() -> void:
 	var cs := CapsuleShape3D.new(); cs.radius = .30; cs.height = 1.8; col.shape = cs; col.position.y = .9; add_child(col); floor_snap_length = .35; floor_constant_speed = true; floor_max_angle = deg_to_rad(52); physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(head); head.position.y = height; head.add_child(cam); cam.near = .03; cam.far = 160.0; cam.fov = G.settings.fov; cam.add_child(vm); cam.current = true
 	ray.target_position = Vector3(0, 0, -2.5); ray.collision_mask = 8 | 1; ray.collide_with_areas = true; cam.add_child(ray)
-	torch.spot_range = 26; torch.spot_angle = 27; torch.spot_attenuation = .85; torch.spot_angle_attenuation = .7; torch.light_color = Color(1, .95, .87); torch.shadow_enabled = true; torch.shadow_bias = .05; torch.light_size = .02; torch.light_volumetric_fog_energy = 1.6; torch.visible = false; torch.position = Vector3(.14, -.10, -.12); cam.add_child(torch)
+	torch.spot_range = 26; torch.spot_angle = 27; torch.spot_attenuation = .85; torch.spot_angle_attenuation = .7; torch.light_color = Color(1, .95, .87); torch.shadow_enabled = true; torch.shadow_bias = .05; torch.light_size = .02; torch.light_volumetric_fog_energy = .55; torch.visible = false; torch.position = Vector3(.14, -.10, -.12); cam.add_child(torch)
 	nvg_light.omni_range = 60; nvg_light.omni_attenuation = .5; nvg_light.light_energy = 2.6; nvg_light.light_color = Color(.8, 1, .9); nvg_light.light_volumetric_fog_energy = 0.0; nvg_light.light_specular = .1; nvg_light.visible = false; cam.add_child(nvg_light)
 	flash.omni_range = 9; flash.light_color = Color(1, .72, .4); flash.light_energy = 0; cam.add_child(flash)
 	torch.light_cull_mask = 1; nvg_light.light_cull_mask = 1; cam.add_child(spill); spill.omni_range = 7.5; spill.light_energy = 0; spill.light_cull_mask = 1; spill.light_specular = 0; spill.light_volumetric_fog_energy = 0; spill.light_color = Color(1, .93, .84)
@@ -504,7 +504,7 @@ func _gear() -> void:
 func _torch_refresh() -> void:
 	if models.is_empty(): return
 	var wl: bool = wm().lamp_mesh != null or shield_node != null; torch.visible = torch_on; torch.light_energy = 11.0 if wl else 5.5; torch.spot_range = 34 if wl else 20; torch.spot_angle = 33 if wl else 40; spill.light_energy = .42 if torch_on and wl else .26 if torch_on else 0.0; vm_light.light_energy = .55 if torch_on else .16; wm().set_lamp(torch_on)
-	nvg_light.visible = nvg_on
+	nvg_light.visible = nvg_on; if G.level is LevelBase: G.level.murk(under)
 
 ## A mine goes on firm ground in front of you, not on a wall and not in the air.
 var mine_n := 0

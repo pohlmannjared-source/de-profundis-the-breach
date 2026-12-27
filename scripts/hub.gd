@@ -26,13 +26,13 @@ func start(_cp: int) -> void:
 	Snd.bed("amb", "amb_hub", -9); Snd.bed("music", "", 0, "Music")
 	Interact.make(self, m("cmd") + Vector3.UP * 1.25, Vector3(.8, 1.4, .8), "Talk to Commander Vance", _vance); Interact.make(self, m("qm") + Vector3.UP * 1.25, Vector3(.8, 1.4, .8), "Trade salvage with Okafor", _okafor)
 	Interact.make(self, m("term"), Vector3(1.9, .5, 1.0), "Mission briefing", _brief); Interact.make(self, m("bench"), Vector3(2.4, .8, .7), "Customise loadout", _bench)
-	Interact.make(self, m("locker") + Vector3(0, 1.1, 0), Vector3(1.3, 1.9, .8), "Your locker: change operator", func(): G.main.show_operator(func(): player._dress(); Net.update_card(); say("Okafor", "Now I can tell you apart from the others.")))
+	for i in 4: _cabin_locker(i)
 	Interact.make(self, m("med"), Vector3(.7, 1.2, .6), "Med station", func(): Snd.play("heal", -4); hud.toast("VITALS NOMINAL")); Interact.make(self, m("fit") + Vector3.UP * 1.25, Vector3(1.4, 1.5, .8), "Fitting station: upgrades", func(): G.main.show_desk(UpgradeUI.new(), _objective))
 	Interact.make(self, m("desk") + Vector3.UP * 1.1, Vector3(2.0, .7, .7), "Trade salvage with Okafor", _okafor)
 	Interact.make(self, m("lift") + Vector3(0, 1.2, 0), Vector3(1.0, 1.6, 2.0), "Take the lift to the training wing", func(): _leave("tutorial")).gate = func(): return "" if not Net.on else "Training is for one at a time. Leave the squad first"
 	var fl := SpotLight3D.new(); add_child(fl); fl.look_at_from_position(m("fit") + Vector3(-.3, 2.75, 1.5), m("fit") + Vector3(0, 1.0, 0)); fl.light_color = Color(.86, .94, 1); fl.light_energy = 5.0; fl.spot_range = 5.0; fl.spot_angle = 48
 	hoist = Hoist.wrap(tag("cage")); hoist.top = 5.95; hoist.lever.hold = .8; hoist.lever.gate = _lever; hoist.lever.action = _deploy; hoist.lever.share("deploy")
-	_range()
+	_range(); Clean.apply(self)
 	doc(m("logA"), "Duty roster, day 214", "Hoist watch: Mercer.\nSeismic: Lund.\nMedical: [i]vacant since the 3rd[/i]\n\nReminder from Cmdr Vance: the red telephone is not a joke, it does not need a sign on it, and whoever keeps taking the sign down is correct.\n\nThe Maw widened 4 cm overnight. That is normal for a Tuesday.")
 	doc(m("logB"), "Letter, unsent", "Ana,\n\nThey asked me to go down with Kilo as their fourth and I said yes before he finished the sentence. You know how I am.\n\nIt is not like a cave. In a cave you can tell the rock doesn't care about you.\n\nWhen the hoist stops there is about a second where everything is quiet, and then something down there goes quiet too. Like it was talking and we walked in.\n\nI will call Sunday.\n\nT.")
 	if G.progress.mission2: _teo()
@@ -44,16 +44,22 @@ func start(_cp: int) -> void:
 	
 ## Four cabins off the crew room. In a squad each operator wakes up in their own, with their name and colour over the door.
 var plates := []
+func _mine() -> int: return clampi(Net.roster.keys().find(Net.me()), 0, 3) if Net.on else 0
+## A locker in every cabin. Yours changes how you look, for you and for everyone who can see you. The others stay shut.
+func _cabin_locker(i: int) -> void:
+	var it := Interact.make(self, m("locker%d" % (i + 1)) + Vector3(0, 1.1, 0), Vector3(.95, 1.8, .7), "Your locker: change operator", func(): G.main.show_operator(func(): player._dress(); Net.update_card(); _plates(); say("Okafor", "Now I can tell you apart from the others.")))
+	it.gate = func(): return "" if i == _mine() else "This locker belongs to %s" % plates[i][0].text if plates[i][0].text != "VACANT" else "Nobody has this cabin. Yours is number %d" % (_mine() + 1)
 func _cabins() -> void:
 	for i in 4:
 		var c := m("cab%d" % (i + 1)); var l := Label3D.new(); l.font = G.font_b; l.font_size = 64; l.pixel_size = .0021; l.outline_size = 0; add_child(l); l.global_position = Vector3(c.x - .1, 2.62, 13.35); l.rotation.y = PI
-		var s := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(1.27, .035, .02); s.mesh = b; var mt := StandardMaterial3D.new(); mt.emission_enabled = true; s.material_override = mt; add_child(s); s.global_position = Vector3(c.x - .1, 2.35, 13.28); plates.append([l, mt])
+		var s := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(1.27, .035, .02); s.mesh = b; var mt := StandardMaterial3D.new(); mt.emission_enabled = true; s.material_override = mt; add_child(s); s.global_position = Vector3(c.x - .1, 2.35, 13.28)
+		var nm := Label3D.new(); nm.font = G.font_b; nm.font_size = 40; nm.pixel_size = .00062; nm.outline_size = 0; nm.modulate = Color(.05, .05, .05); add_child(nm); nm.global_position = Vector3(c.x + .535, 1.50, 16.376); nm.rotation.y = PI; plates.append([l, mt, nm])
 	Net.changed.connect(_plates); _plates()
 func _plates() -> void:
 	if not is_inside_tree(): return
 	var ids: Array = Net.roster.keys() if Net.on else [1]
 	for i in 4:
-		var on_ := i < ids.size(); var a: Dictionary = Appearance.decode(Net.roster[ids[i]].app) if on_ and Net.on else G.appearance; var col := Appearance.accent_colour(a) if on_ else Color(.10, .11, .11); plates[i][0].text = String(a.callsign) if on_ else "VACANT"; plates[i][0].modulate = Color(.9, .9, .86) if on_ else Color(.35, .36, .35); plates[i][1].albedo_color = col; plates[i][1].emission = col; plates[i][1].emission_energy_multiplier = 1.6 if on_ else 0.0
+		var on_ := i < ids.size(); var a: Dictionary = Appearance.decode(Net.roster[ids[i]].app) if on_ and Net.on else G.appearance; var col := Appearance.accent_colour(a) if on_ else Color(.10, .11, .11); plates[i][0].text = String(a.callsign) if on_ else "VACANT"; plates[i][2].text = plates[i][0].text; plates[i][0].modulate = Color(.9, .9, .86) if on_ else Color(.35, .36, .35); plates[i][1].albedo_color = col; plates[i][1].emission = col; plates[i][1].emission_energy_multiplier = 1.6 if on_ else 0.0
 
 func m0() -> Vector3: return Vector3(-5, .18, 4.4)
 
@@ -62,12 +68,12 @@ func _objective() -> void:
 func _goal() -> void:
 	if Net.on:
 		if order < 0 and Net.host: hud.objective("Choose a mission", "Read the briefing at the chart table."); hud.markers = [[m("term") + Vector3.UP * .5, "BRIEFING"]]
-		elif order < 0: hud.objective("Stand by", "%s is choosing the mission at the chart table.\nThe armoury and your locker are through the west door." % Net.roster.get(1, {}).get("name", "The host")); hud.markers = [[m("bench") + Vector3.UP * .8, "ARMOURY"]]
+		elif order < 0: hud.objective("Stand by", "%s is choosing the mission at the chart table.\nThe armoury is through the west door. Your locker is in your cabin." % Net.roster.get(1, {}).get("name", "The host")); hud.markers = [[m("bench") + Vector3.UP * .8, "ARMOURY"]]
 		else: hud.objective("%s   (Level %d)" % [G.MISSIONS[order].title, G.MISSIONS[order].level], "Check your loadout in the armoury.\nWhen everyone is in the cage, pull the lever."); hud.markers = [[m("bench") + Vector3.UP * .8, "ARMOURY"], [m("hoist") + Vector3.UP * 2.2, "HOIST"]]
 		return
 	if not G.progress.tutorial and not G.progress.accepted: hud.objective("Report in", "Speak to Commander Vance.\nThen take the lift in the training wing."); hud.markers = [[m("cmd") + Vector3.UP * 2.1, "VANCE"]]
 	elif not G.progress.accepted: hud.objective("Mission briefing", "Read the briefing at the chart table."); hud.markers = [[m("term") + Vector3.UP * .5, "BRIEFING"]]
-	else: hud.objective("Deploy: Level %d" % G.MISSIONS[G.progress.sel].level, "Check your loadout in the armoury. Your locker is there too.\nPull the lever in the hoist when ready."); hud.markers = [[m("bench") + Vector3.UP * .8, "ARMOURY"], [m("hoist") + Vector3.UP * 2.2, "HOIST"]]
+	else: hud.objective("Deploy: Level %d" % G.MISSIONS[G.progress.sel].level, "Check your loadout in the armoury. Your locker is in cabin 1.\nPull the lever in the hoist when ready."); hud.markers = [[m("bench") + Vector3.UP * .8, "ARMOURY"], [m("hoist") + Vector3.UP * 2.2, "HOIST"]]
 
 func _intro() -> void:
 	G.progress.intro = true; G.save(); await wait(1.5); hud.card("[right][b]STATION MERIDIAN[/b]\n78.4 N  /  surface -31 C\nDay 77 of the breach[/right]"); say("Vance", "You're the replacement. Good. Come down here where I can see you."); _objective(); await wait(7); hud.card("")
@@ -136,7 +142,7 @@ func _depart() -> void:
 var hot := false
 func in_range(p: Vector3) -> bool: return p.x < -16.95 and p.z > -1.7 and p.z < 6.1
 func _range() -> void:
-	for q in [[-27.0, 4.3, Creature.RUNT, 0.0], [-31.0, 2.1, Creature.ADULT, 0.0], [-36.0, .2, Creature.ADULT, 0.0], [-34.0, 3.4, Creature.RUNT, 1.6], [-40.0, 4.4, Creature.ADULT, 0.0], [-44.0, 1.4, Creature.MATRIARCH, 0.0]]: RangeTarget.make(Vector3(q[0], 0, q[1]), q[2], q[3])
+	for q in [[-27.0, 4.8, Creature.RUNT, 0.0], [-31.0, 2.6, Creature.ADULT, 0.0], [-36.0, .4, Creature.ADULT, 0.0], [-34.0, 1.6, Creature.RUNT, 4.0], [-40.0, 3.8, Creature.ADULT, 0.0], [-44.0, -.6, Creature.MATRIARCH, 0.0]]: RangeTarget.make(Vector3(q[0], 0, q[1]), q[2], q[3])
 	for q in [["marksman", 1.775, -1.45, 1, -.12], ["lmg", 1.39, -1.44, 1, -.08], ["smg", 1.00, -1.45, 1, 0.0], ["carbine", 1.775, 5.85, -1, .06], ["shotgun", 1.39, 5.84, -1, .06]]:
 		var g := WeaponModel.create(q[0], G.DEFAULT.att[q[0]]); add_child(g); g.global_position = Vector3(-18.2 - float(q[4]) * q[3], q[1], q[2]); g.rotation.y = PI / 2 * q[3]
 		Interact.make(self, Vector3(-18.2, q[1] - .02, q[2]), Vector3(1.1, .30, .35), "Try the " + G.WEAPONS[q[0]].name, _try.bind(q[0]))
@@ -151,7 +157,7 @@ func _try(w: String) -> void: ## in here only: your own loadout is not touched
 	Snd.play("pickup"); hud.toast(G.WEAPONS[w].name.to_upper())
 
 func _hot(on: bool) -> void:
-	hot = on; player.equip(G.loadout); player.disarm(not on); if on: hud.card("[b][font_size=30]FIRING RANGE[/font_size][/b]\nEvery weapon is on the walls. Ammunition is free.\nThe boards have the health of the real thing.\n\n[b]1 2 3[/b] weapons    [b]4[/b] frag    [b]5[/b] mine\nBuy what you like at the bench in the armoury.")
+	hot = on; player.equip(G.loadout); player.disarm(not on); if on: hud.card("[b][font_size=30]FIRING RANGE[/font_size][/b]\nEvery weapon is on the walls. Ammunition is free.\nEach target takes as much as the real thing. Bull and head count more.\n\n[b]1 2 3[/b] weapons    [b]4[/b] frag    [b]5[/b] mine\nBuy what you like at the bench in the armoury.")
 	else: hud.card("")
 
 func _physics_process(_d: float) -> void:

@@ -34,7 +34,7 @@ func _ready() -> void:
 	visible = false; add_to_group("mate"); physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	op = OperatorModel.create(Appearance.decode(card.app)); op.loco = true; add_child(op); op.rotation.y = PI # the model faces +Z, players look along -Z
 	op.show_tag(true)
-	torch.spot_range = 26; torch.spot_angle = 30; torch.light_energy = 8.0; torch.light_color = Color(1, .95, .87); torch.shadow_enabled = G.settings.gfx >= 2; torch.light_volumetric_fog_energy = 1.4; add_child(torch); torch.position = Vector3(.12, 1.45, -.35)
+	torch.spot_range = 26; torch.spot_angle = 30; torch.light_energy = 8.0; torch.light_color = Color(1, .95, .87); torch.shadow_enabled = G.settings.gfx >= 2; torch.light_volumetric_fog_energy = .8; add_child(torch); torch.position = Vector3(.12, 1.45, -.35)
 	flash.omni_range = 9; flash.light_color = Color(1, .72, .4); flash.light_energy = 0; add_child(flash); flash.position = Vector3(.05, 1.35, -.9)
 	if card.load.primary == "shield": shield = WeaponModel.create("shield", {}); add_child(shield)
 	help = Interact.make(self, global_position, Vector3(1.1, .9, 1.1), "Get %s back up" % card.name, func(): Net.revive(id), 4.0); help.busy = "Patching up %s" % card.name; help.position = Vector3(0, .45, 0); help.enabled = false

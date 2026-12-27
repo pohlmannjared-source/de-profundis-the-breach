@@ -42,7 +42,7 @@ func start(c: int) -> void:
 	if mine and kept.has("files"): files = kept.files.duplicate()
 	else: for i in 3: files[i] = c >= i + 2
 	clean = Bulkhead.wrap(tag("dclean")); last = Bulkhead.wrap(tag("dlast")); second = Hoist.wrap(tag("cage_e")); second.n.position.y = 34.0; second.goal = 34.0; second.lever.enabled = false; second.ride = false; second.gate(false, true)
-	env.ambient_light_energy = .05; _papers(); _machines(); _doors()
+	second.top = 60.0; env.ambient_light_energy = .05; _papers(); _desks(); _machines(); _doors()
 	if c == 5: clean.swing(); last.swing()
 	Net.level_ready()
 	if Net.client(): return
@@ -70,6 +70,13 @@ func _papers() -> void:
 	doc(m("log4"), "Kitchen, menu", "TUESDAY\nSoup. Fish. Something with rice.\n\nLeftovers to Biology by 14:00, not the bin. Subject 5 has gone off the fish.")
 	doc(m("log5"), "Security, handover sheet", "08:51  Drill at 930 through into open air. Whole floor felt it.\n08:55  Surface says stay put.\n08:58  Surface says stay put.\n09:00  Fans have stopped. Filter change.\n09:04  Very quiet in here. Rather tired")
 	doc(m("log6"), "Director's desk, unsent letter", "Halden, you asked what I would do if it ever got out what we have down here.\n\nI would tell the truth, and I would take my coat, and I would walk up all one thousand and forty metres of it. I would like you to know that before you\n\n[i]Her pen has run on down the page and off the edge.[/i]")
+
+## Now and then somebody left something in a drawer, or on a corner of the desk. The dice are the squad's, like every other find.
+func _desks() -> void:
+	var r := RandomNumberGenerator.new(); r.seed = Salvage.roll * 53 + G.depth(id); var i := 0
+	while L.marks.has("dk%d" % i):
+		var got := _roll(r, .045); var key := "dk_%d" % i; if got.size() and not Salvage.taken.has(key): _put_out(key, got, m("dk%d" % i))
+		i += 1
 
 const PAGES := [
 	["The master index", "[b]MERIDIAN: SCHEDULE OF HOLDINGS[/b]\n\nItem 1. One animal, blind, adult. Walked into the lamps at Level 1,040 on the fourteenth of March and sat down.\n\n[b]That was eleven years ago.[/b]\n\nItems 2 to 212 follow. The mine above was bought the same summer. The purpose given on the deed is [i]geological survey[/i]."],
@@ -180,7 +187,9 @@ func _tick(dt: float) -> void:
 		if was > 4.0 and on[i] <= 4.0 and is_instance_valid(hum[i]): var s: AudioStreamPlayer3D = hum[i].get_meta("s"); var tw: Tween = hum[i].create_tween(); tw.set_parallel(); tw.tween_property(s, "volume_db", -34.0, 4.0); tw.tween_property(s, "pitch_scale", .3, 4.0)
 		if on[i] <= 0.0: hud.bar.erase("c%d" % i); hum[i].queue_free(); _masks()
 	spun = move_toward(spun, 1.0 if on[0] > 4.0 else 0.0, dt * .35)
-	if spun > 0.0: for k in ["fan1", "fan2"]: (tag(k).find_children("Blades", "MeshInstance3D", true, false)[0] as Node3D).rotation.z += dt * spun * 17.0
+	if spun > 0.0: for k in ["fan1", "fan2", "fan3", "fan4"]: (tag(k).find_children("Blades", "MeshInstance3D", true, false)[0] as Node3D).rotation.z += dt * spun * 17.0
+	if far > 0.0: # everything down there breathes, very slowly
+		for k in 6: var b := 1.0 + .022 * sin(Time.get_ticks_msec() * .00062 + k * 1.1); for n in L.tags.get("far%d" % k, []): n.scale.y = n.scale.x * b
 	beat -= dt; var hit := beat <= 0.0; if hit: beat = 1.4
 	for i in 3:
 		if copy[i] <= 0.0: continue

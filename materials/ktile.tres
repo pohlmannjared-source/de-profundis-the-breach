@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/tiles.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/noisepack.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/textures/detail_n.png" id="t1"]
+
+[resource]
+resource_name = "ktile"
+shader = ExtResource("1")
+shader_parameter/noisepack = ExtResource("t0")
+shader_parameter/detail_n = ExtResource("t1")
+shader_parameter/gap = 0.0035
+shader_parameter/col = Color(0.7736, 0.7827, 0.7674, 1)
+shader_parameter/alt = Color(0.7354, 0.7484, 0.7354, 1)
+shader_parameter/grout = Color(0.4492, 0.4366, 0.41, 1)
+shader_parameter/vary = 0.08
+shader_parameter/rough = 0.1
+shader_parameter/bevel = 0.55
+shader_parameter/grime = 0.55
+shader_parameter/crack = 1.0
+shader_parameter/size = Vector2(0.15, 0.15)

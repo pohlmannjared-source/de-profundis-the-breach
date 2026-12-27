@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/tiles.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/noisepack.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/textures/detail_n.png" id="t1"]
+
+[resource]
+resource_name = "qtile"
+shader = ExtResource("1")
+shader_parameter/noisepack = ExtResource("t0")
+shader_parameter/detail_n = ExtResource("t1")
+shader_parameter/gap = 0.005
+shader_parameter/col = Color(0.4236, 0.2762, 0.2209, 1)
+shader_parameter/alt = Color(0.3656, 0.2401, 0.2029, 1)
+shader_parameter/fleck = Color(0.2478, 0.1718, 0.1517, 1)
+shader_parameter/grout = Color(0.2717, 0.2601, 0.2478, 1)
+shader_parameter/flecks = 0.35
+shader_parameter/vary = 0.16
+shader_parameter/rough = 0.36
+shader_parameter/bevel = 0.4
+shader_parameter/grime = 0.6
+shader_parameter/crack = 0.6
+shader_parameter/size = Vector2(0.15, 0.15)

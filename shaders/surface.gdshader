@@ -15,6 +15,7 @@ uniform float bump = 1.0;
 uniform float wet = 0.5;
 uniform float paint_amt = 0.0;
 uniform vec3 paint : source_color = vec3(0.2);
+uniform float clean = 0.0; // 1 = freshly painted and washed: no chips, no blotches (the station itself)
 varying vec3 wp; varying vec3 wn;
 void vertex(){ wp = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn = normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
 void fragment(){
@@ -31,12 +32,13 @@ void fragment(){
 		c = mix(c, texture(galb,gu).rgb, g); o = mix(o, go, g); pn = mix(pn, vec3(gn.x,0.0,-gn.y), g);
 	}
 	float ao = COLOR.g;
-	c *= tint*(0.72+0.56*mac.r);
-	if(paint_amt > 0.0){ float chip = smoothstep(0.76,0.79, mb.r*0.50+o.b*0.14+mac.g*0.36+(1.0-ao)*0.12); vec3 pc = paint*(0.8+0.4*mac.r); c = mix(c, mix(pc, c*0.8, chip), paint_amt); o.g = mix(o.g, mix(0.42+mac.g*0.2, o.g, chip), paint_amt); pn *= mix(1.0, 0.45+0.55*chip, paint_amt); }
+	c = mix(c, vec3(dot(c,vec3(0.333)))*0.35+vec3(0.36), clean*0.5); c *= tint*mix(0.72+0.56*mac.r, 1.0, clean*0.8);
+	if(paint_amt > 0.0){ float chip = smoothstep(0.76,0.79, mb.r*0.50+o.b*0.14+mac.g*0.36+(1.0-ao)*0.12)*(1.0-clean); vec3 pc = paint*mix(0.8+0.4*mac.r, 1.0, clean*0.8); c = mix(c, mix(pc, c*0.8, chip), paint_amt); o.g = mix(o.g, mix(0.42+mac.g*0.2, o.g, chip), paint_amt); pn *= mix(1.0, 0.45+0.55*chip, paint_amt); }
 	float we = smoothstep(0.66-0.42*wet, 0.80-0.36*wet, mac.r*0.65+mb.r*0.35 + (1.0-o.b)*0.10)*step(0.01,wet);
 	if(ground){ float pud = smoothstep(0.55,0.62, mac.r+ (0.5-o.b)*0.12)*smoothstep(0.93,0.985,n.y)*wet; we = max(we, pud); pn *= 1.0-0.85*pud; }
-	c = mix(c, c*0.42, we); c = mix(c, c*vec3(0.55,0.46,0.38), (1.0-ao)*0.7);
-	ALBEDO = c; ROUGHNESS = mix(max(o.g,0.55), 0.30+0.22*o.b, we); SPECULAR = mix(0.30,0.50,we);
-	AO = ao*o.r; AO_LIGHT_AFFECT = 0.4;
+	c = mix(c, c*0.42, we); c = mix(c, c*vec3(0.55,0.46,0.38), (1.0-ao)*mix(0.7,0.35,clean));
+	c *= COLOR.a; // down a crawl hole the rock is black with whatever has been crawling through it
+	ALBEDO = c; ROUGHNESS = mix(max(o.g,mix(0.55,0.36,clean)), 0.30+0.22*o.b, we); SPECULAR = mix(0.30,0.50,we);
+	AO = ao*mix(o.r,1.0,clean*0.8); AO_LIGHT_AFFECT = 0.4;
 	NORMAL = normalize((VIEW_MATRIX*vec4(normalize(n+pn*bump),0.0)).xyz);
 }

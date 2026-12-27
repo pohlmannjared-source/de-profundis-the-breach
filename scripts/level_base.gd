@@ -15,9 +15,23 @@ var cold := false         ## standing in water costs warmth here
 var warm: Array = []      ## heaters: places to dry off
 var _wt: Array = []       ## water planes: [node, half size]
 
+## Air underground: a haze that swallows the far end of every tunnel, thicker near the ground and never quite even.
+const HAZE := {"mission1": .034, "mission2": .034, "mission3": .017, "mission4": .008}
+func murk(water: bool) -> void:
+	var h: float = HAZE.get(id, 0.0); env.fog_enabled = water or h > 0.0; env.fog_light_energy = 1.0; env.fog_sky_affect = 1.0
+	env.fog_light_color = Color(.02, .10, .085) if water else Color(.011, .013, .015); env.fog_density = .11 if water else h * (.35 if player and player.nvg_on else 1.0)
+func _mist() -> void:
+	murk(false); if not HAZE.has(id): return
+	var lo := Vector3.INF; var hi := -Vector3.INF
+	for k in L.marks: lo = lo.min(L.marks[k]); hi = hi.max(L.marks[k])
+	var n := FastNoiseLite.new(); n.frequency = .055; n.fractal_octaves = 3; n.seed = 7; var t := NoiseTexture3D.new(); t.width = 48; t.height = 24; t.depth = 48; t.seamless = true; t.noise = n; var ramp := Gradient.new(); ramp.set_color(0, Color.BLACK); ramp.set_color(1, Color.WHITE); ramp.set_offset(0, .38); ramp.set_offset(1, .78); t.color_ramp = ramp
+	var floors := [0.0]; for k in L.marks: if floors.all(func(f): return absf(f - L.marks[k].y) > 6.0): floors.append(L.marks[k].y)
+	for f in floors: # one layer lying on each level that anybody walks on
+		var v := FogVolume.new(); v.size = Vector3(hi.x - lo.x + 24, 5.0, hi.z - lo.z + 24); var fm := FogMaterial.new(); fm.density = .16 if id != "mission4" else .07; fm.albedo = Color(.62, .68, .72); fm.density_texture = t; fm.height_falloff = .55; fm.edge_fade = .1; v.material = fm; add_child(v); v.position = Vector3((lo.x + hi.x) * .5, float(f) + 1.4, (lo.z + hi.z) * .5)
+
 func setup(level: String, at: Vector3, yaw := 0.0) -> void:
 	id = level; G.level = self; add_child(L); L.build(level, self); env = L.make_env(level); var we := WorldEnvironment.new(); we.environment = env; add_child(we); G.env_quality(env); G.settings_changed.connect(_q)
-	player = Player.new(); add_child(player); player.global_position = at; player.rotation.y = yaw; hud = player.hud; player.died.connect(_dead); _settle()
+	player = Player.new(); add_child(player); player.global_position = at; player.rotation.y = yaw; hud = player.hud; player.died.connect(_dead); _mist(); _settle()
 
 ## Nobody dies sitting up in the middle of a floor. Every body is put with its back flat against the nearest
 ## wall, crate or rock face that is tall enough, and laid face down where there is nothing to lean on.
@@ -116,9 +130,16 @@ func unmark() -> void: ev("_mark", [[]])
 func item(mk: Vector3, model: String, what: String, n: int, text: String) -> Interact:
 	_laid.append(mk); if what == "belt": n = 1; model = "beltbox" # a hundred rounds is a hundred rounds
 	var g: Node3D = LevelLoader.fetch(model).instantiate(); add_child(g); g.global_position = mk; g.rotation.y = randf() * TAU
+	var under_ := player._hit(mk + Vector3.UP * .30, mk + Vector3.DOWN * 1.2) # flat on whatever is there, whatever its height
+	if under_: g.global_position.y = under_.position.y - _foot(g); if under_.normal.y > .8: g.basis = Basis(Quaternion(Vector3.UP, under_.normal)) * g.basis
 	if model in ["ammobox", "beltbox", "pistolbox"] or not Net.on: return Interact.make(self, mk + Vector3.UP * .12, Vector3(.4, .4, .4), text, func(): g.queue_free(); player.pick(what, n), 0, true)
 	# in co-op ammunition boxes hold enough for each operator, but a trauma kit or battery goes to whoever takes it
 	var i := Interact.make(self, mk + Vector3.UP * .12, Vector3(.4, .4, .4), text, func(): Net.give(Net.actor, what, n), 0, true).share("item_%.1f_%.1f" % [mk.x, mk.z]); _taken(i, g); return i
+
+func _foot(n: Node3D) -> float: ## how far the lowest point of a model is from its origin
+	var y := INF
+	for q in n.find_children("*", "MeshInstance3D", true, false): var a: AABB = q.get_aabb(); var t := n.global_transform.affine_inverse() * (q as Node3D).global_transform; for i in 8: y = minf(y, (t * a.get_endpoint(i)).y)
+	return y if y < INF else 0.0
 
 ## Puts something small down beside a marked spot: on the same crate or table if there is room, else on the floor.
 func beside(mk: Vector3, model: String, what: String, n: int, text: String, turn := 0) -> Interact: return item(spot(mk, turn), model, what, n, text)
@@ -148,6 +169,7 @@ func salvage() -> void:
 			if not Salvage.taken.has(key): _find(key, k, v, p)
 	for key in Salvage.loose: _lay(key, Salvage.loose[key])
 	_search(r); vault = Vault.fit(self)
+	Shelves.fill(self, r)
 	if vault: doc(spot(m("am1"), 6, .34), "Assay office, standing order", VAULT_NOTE[id])
 
 var vault: Vault

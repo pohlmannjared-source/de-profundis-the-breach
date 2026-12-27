@@ -231,7 +231,7 @@ func _float(dt: float) -> void:
 	wd = G.level.depth_at(global_position) if is_instance_valid(G.level) else 0.0
 	if wd <= 0.0 and lift <= 0.0: return
 	var up := maxf(0.0, wd - .95 * float(K.size)) if alive else 0.0
-	if up > 0.0 or lift > 0.0: # never through the roof: in a drowned tunnel it goes along the bottom
+	if (up > 0.0 or lift > 0.0) and is_instance_valid(G.level): # never through the roof: in a drowned tunnel it goes along the bottom
 		roof_t -= dt; if roof_t <= 0.0: roof_t = .06; roof = maxf(0.0, G.level.headroom(self, float(K.size)) - 1.28 * float(K.size))
 		up = minf(up, roof)
 	lift = move_toward(lift, up, dt * (5.0 if lift > roof else 1.4 if alive else .35)); rig.position.y = lift

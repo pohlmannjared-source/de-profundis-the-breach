@@ -31,6 +31,7 @@ func _begin(lv: String, c: int, at: String, to: Vector3) -> void:
 	else: hoist.n.position.y = 34.0; hoist.goal = 34.0
 	var cb := tag("callbox").global_position; var ci := Interact.make(self, cb + Vector3(-.3, 0, 0), Vector3(.7, 1.1, .8), "Call the hoist", _call, 1.4, true).share("call"); lever_tick(ci, tag("callbox")); ci.gate = _call_gate
 	L.set_lamp(tag("wl_station"), true)
+	AutoDoor.fit(self)
 
 func _call_gate() -> String: return ""
 

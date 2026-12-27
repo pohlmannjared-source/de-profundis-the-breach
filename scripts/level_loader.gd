@@ -2,7 +2,7 @@ class_name LevelLoader
 extends Node3D
 ## Builds a level from its .glb shell plus a .json layout of props, lights and markers.
 
-const HERO := ["cage", "door", "slidedoor", "walkway", "obswindow", "table", "cart", "drill", "bench", "shelf", "console", "generator", "tripod", "seat", "charttable", "support", "tbm", "rockpillar", "turbine", "sluice", "lockers", "bunk"]
+const HERO := ["cage", "door", "slidedoor", "walkway", "obswindow", "table", "cart", "drill", "bench", "shelf", "shelfb", "shelfc", "console", "generator", "tripod", "seat", "charttable", "support", "tbm", "rockpillar", "turbine", "sluice", "lockers", "bunk"]
 var found := {}           ## lockers and bunks, for whoever wants to look inside
 var bodies: Array = []    ## the dead: [model, collider, pose]
 var marks := {}
@@ -18,7 +18,8 @@ func build(level: String, parent: Node3D) -> void:
 	var shell: Node3D = load("res://assets/levels/%s.glb" % level).instantiate()
 	parent.add_child(shell); shell.name = "Shell"
 	for m in shell.find_children("*", "MeshInstance3D", true, false):
-		m.visibility_range_end = (60.0 if level != "mission4" else 110.0) if String(m.name).begins_with("Cave") else 45.0 if String(m.name).begins_with("Flesh") else 0.0
+		m.visibility_range_end = (60.0 if level != "mission4" else 175.0) if String(m.name).begins_with("Cave") else 45.0 if String(m.name).begins_with("Flesh") else 0.0
+		if String(m.name).begins_with("Vents"): m.visibility_range_end = 45.0
 	for b in shell.find_children("*", "StaticBody3D", true, false): b.set_meta("surf", "rock")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/levels/%s.json" % level))
 	for k in d.marks: marks[k] = v3(d.marks[k].p)
@@ -35,7 +36,10 @@ const PEOPLE := {
 	"cmd": {"helmet": 3, "mask": 3, "vest": 1, "pack": 4, "suit": 2, "gear": 0, "accent": 0, "skin": 3, "eyes": 0, "build": 2, "emblem": 3, "number": 1, "callsign": "VANCE"},
 	"qm": {"helmet": 1, "mask": 3, "vest": 0, "pack": 2, "suit": 1, "gear": 2, "accent": 4, "skin": 5, "eyes": 0, "build": 1, "emblem": 1, "number": 12, "callsign": "OKAFOR"},
 	"watch": {"helmet": 3, "mask": 3, "vest": 0, "pack": 4, "suit": 2, "gear": 3, "accent": 1, "skin": 0, "eyes": 3, "build": 0, "emblem": 0, "number": 24, "callsign": "LUND"},
-	"mercer": {"helmet": 1, "mask": 1, "vest": 1, "pack": 0, "suit": 7, "gear": 1, "accent": 4, "skin": 1, "eyes": 2, "build": 1, "emblem": 2, "number": 9, "callsign": "MERCER"}}
+	"mercer": {"helmet": 1, "mask": 1, "vest": 1, "pack": 0, "suit": 7, "gear": 1, "accent": 4, "skin": 1, "eyes": 2, "build": 1, "emblem": 2, "number": 9, "callsign": "MERCER"},
+	"obs1": {"helmet": 3, "mask": 3, "vest": 0, "pack": 4, "pattern": 0, "suit": 2, "gear": 4, "accent": 1, "skin": 3, "eyes": 1, "build": 0, "emblem": 0, "number": 3, "callsign": "HAAS"},
+	"obs2": {"helmet": 3, "mask": 3, "vest": 0, "pack": 4, "pattern": 0, "suit": 1, "gear": 4, "accent": 7, "skin": 1, "eyes": 0, "build": 2, "emblem": 0, "number": 8, "callsign": "IDRIS"},
+	"obs3": {"helmet": 3, "mask": 3, "vest": 0, "pack": 4, "pattern": 0, "suit": 5, "gear": 4, "accent": 3, "skin": 0, "eyes": 3, "build": 1, "emblem": 0, "number": 5, "callsign": "MOE"}}
 
 func _operator(p: Dictionary, parent: Node3D) -> void:
 	var ps: String = {"op_stand": "folded", "op_console": "console", "op_dead": "dead", "op_prone": "prone", "op_web": "web", "op_desk": "desk", "op_lean": "lean"}[p.n]; var gone := ps in ["dead", "prone", "web", "desk", "lean"]; var who: String = p.t if p.t != null else ("watch" if ps == "console" else "mercer" if ps == "folded" else ""); var app: Dictionary
@@ -58,7 +62,11 @@ func _prop(p: Dictionary, parent: Node3D) -> void:
 	if p.n in ["lockers", "bunk"]:
 		if not found.has(p.n): found[p.n] = []
 		found[p.n].append(n)
-	n.position = v3(p.p); n.rotation = Vector3(deg_to_rad(p.rx), deg_to_rad(p.r), 0); n.scale = Vector3.ONE * p.s
+	if String(p.n).begins_with("shelf"):
+		if not found.has("shelves"): found["shelves"] = []
+		n.set_meta("layout", p.n)
+		found["shelves"].append(n)
+	n.position = v3(p.p); n.rotation = Vector3(deg_to_rad(p.rx), deg_to_rad(p.r), 0); n.scale = Vector3(p.get("sx", p.s), p.s, p.s)
 	if p.t != null:
 		if not tags.has(p.t): tags[p.t] = []
 		tags[p.t].append(n)
@@ -66,7 +74,7 @@ func _prop(p: Dictionary, parent: Node3D) -> void:
 	elif p.c == 1: add_collision(n, p.n)
 	if p.n in ["worklight", "bulkhead", "fluoro"]: # lights sit inside these housings
 		for m in n.find_children("*", "MeshInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for m in n.find_children("*", "MeshInstance3D", true, false): m.visibility_range_end = 45.0; m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	for m in n.find_children("*", "MeshInstance3D", true, false): m.visibility_range_end = 45.0 if p.n != "sleepfar" else 0.0; m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 ## Blast doors: solid jambs, lintel and leaf, but no lip at the sill to trip over once it is open.
 func _door_collision(n: Node3D) -> void:
@@ -93,9 +101,9 @@ func _light(l: Dictionary, parent: Node3D) -> void:
 		var q := OmniLight3D.new(); q.omni_range = l.r; q.omni_attenuation = 1.2; o = q
 	parent.add_child(o); o.position = v3(l.p)
 	if l.d != null: o.look_at(v3(l.d), Vector3.UP)
-	o.light_color = Color(l.c[0], l.c[1], l.c[2]); o.light_energy = l.e; o.light_size = .06; o.shadow_enabled = l.s == 1; o.shadow_bias = .04; o.shadow_normal_bias = 1.2
+	o.light_color = Color(l.c[0], l.c[1], l.c[2]); o.light_energy = l.e * (1.0 if float(l.r) < 20.0 else 1.6); o.light_size = .06; o.shadow_enabled = l.s == 1; o.shadow_bias = .04; o.shadow_normal_bias = 1.2
 	o.distance_fade_enabled = float(l.r) < 20.0; # the lights of a great cavern are meant to be seen from the other side of it
-	o.distance_fade_begin = 26.0; o.distance_fade_length = 6.0; o.distance_fade_shadow = 20.0; o.light_volumetric_fog_energy = 1.2; o.set_meta("e", l.e)
+	o.distance_fade_begin = 26.0; o.distance_fade_length = 6.0; o.distance_fade_shadow = 20.0; o.light_volumetric_fog_energy = 1.2 if float(l.r) < 20.0 else .22; o.set_meta("e", o.light_energy)
 	var g: String = l.g
 	if not light_groups.has(g): light_groups[g] = []
 	light_groups[g].append(o)
@@ -124,6 +132,6 @@ func make_env(level: String) -> Environment:
 	e.ambient_light_color = Color(.55, .66, .70) if hub else Color(.42, .52, .60); e.ambient_light_energy = .24 if hub else .035
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.tonemap_exposure = 1.25; e.ssao_enabled = true; e.ssao_radius = .7; e.ssao_intensity = 2.4; e.ssao_power = 1.4
 	e.glow_enabled = true; e.glow_intensity = .55; e.glow_bloom = .02; e.glow_hdr_threshold = 1.1; e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT if false else Environment.GLOW_BLEND_MODE_SCREEN
-	e.volumetric_fog_enabled = true; e.volumetric_fog_density = .012 if hub else .028; e.volumetric_fog_albedo = Color(.75, .8, .85); e.volumetric_fog_anisotropy = .35; e.volumetric_fog_length = 40.0; e.volumetric_fog_ambient_inject = 0.0
+	e.volumetric_fog_enabled = true; e.volumetric_fog_density = .004 if hub else .014 if level == "mission4" else .034; e.volumetric_fog_albedo = Color(.75, .8, .85); e.volumetric_fog_anisotropy = .35; e.volumetric_fog_length = 40.0; e.volumetric_fog_ambient_inject = 0.0
 	e.adjustment_enabled = true; e.adjustment_contrast = 1.08; e.adjustment_saturation = .92
 	return e

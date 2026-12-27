@@ -21,6 +21,7 @@ func start(c: int) -> void:
 	var s: Array = [["start", 0.0], ["range", 0.0], ["rap_top", 0.0]][clampi(c, 0, 2)]
 	setup("tutorial", peek("tutorial", s[0]) + Vector3.UP * .05, 0.0); player.face([m("m1"), Vector3(0, 0, 57), m("rap")][clampi(c, 0, 2)]); player.god = false; Snd.bed("amb", "amb_hub", -12)
 	for i in range(1, 11): if i != 5: d[i] = SlideDoor.wrap(tag("d%d" % i), true)
+	SlideDoor.wrap(tag("d0"), true); Clean.apply(self) # the door you came in by, and the paint
 	blast = Bulkhead.wrap(tag("d5")); player.used.connect(func(w): used[w] = used.get(w, 0) + 1); player.fired.connect(func(w): used["shot_" + w] = used.get("shot_" + w, 0) + 1); G.noise.connect(_heard)
 	player.inv = {"mags_c": 3, "shells": 0, "mags_p": 1, "medkit": 1, "flare": 1, "chem": 2, "noisemaker": 2, "charge": 1, "battery": 0, "nvg": true, "rebreather": false, "armour": .3}; player.battery = 30
 	player.disarm(c == 0); Interact.make(self, m("end") + Vector3(.6, 1.2, 0), Vector3(1.2, 2, 2), "Leave the training wing", _finish).gate = func(): return "" if step == "end" else "Finish the training first"

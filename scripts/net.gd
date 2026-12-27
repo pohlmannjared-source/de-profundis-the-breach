@@ -9,7 +9,7 @@ signal found_changed
 const PORT := 24640       ## UDP. The only port that matters for playing
 const FIND_PORT := 24641  ## UDP. Only used to list games by itself; joining by address does not need it
 const MAX := 4
-const VERSION := "0.9.2"
+const VERSION := "0.9.3"
 
 var on := false
 var host := false

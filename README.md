@@ -1,4 +1,4 @@
-# De Profundis: The Breach (demo 0.9.2)
+# De Profundis: The Breach (demo 0.9.3)
 
 ![The nest](docs/nest.jpg)
 
@@ -10,7 +10,7 @@ A horror descent shooter. Everything down there is blind, and hunts by sound. Pl
 Everyone needs the same version.
 1. **Hamachi:** everybody joins the same Hamachi network. On a normal home network, skip this.
 2. **The host** picks PLAY, MULTIPLAYER, HOST, and is put in the operations centre. The addresses to give out are on screen; Esc has buttons to copy them. Over Hamachi use the one starting with `25.`, on a home network the one marked LAN. If Windows asks, allow the game on **public and private** networks (Windows treats Hamachi as public).
-3. **Everyone else** picks PLAY, MULTIPLAYER, types that address and clicks JOIN. You walk into the same room. Kit is in the armoury, your look is at the locker.
+3. **Everyone else** picks PLAY, MULTIPLAYER, types that address and clicks JOIN. You walk into the same room. Kit is in the armoury, your look is at the locker in your own cabin.
 4. The host chooses the mission at the chart table. When everyone is in the cage, anybody can pull the lever.
 
 It does not connect? On the host's PC, allow UDP port **24640** in Windows Firewall. Check that Hamachi shows a green dot, not a blue one or a warning triangle.
@@ -31,13 +31,15 @@ Choose one at the chart table in the operations centre, then take the hoist. At 
 ![Load-Bearing](docs/load-bearing.jpg)
 ![The Quiet Floor](docs/quiet-floor.jpg)
 
+Sliding doors open for whoever walks up to them, creatures included. The motor is quiet, but not silent.
+
 ## Difficulty
 Easy, Normal, Hard or Nightmare, chosen on the briefing screen at the chart table. In a squad the host chooses for everyone. Harder means tougher creatures that hit harder, hear better, run a little faster and come in larger numbers; on Hard and Nightmare ammunition boxes hold half. Salvage pays 25%, 60% or 120% more than on Easy.
 
 ## Salvage, money, upgrades
-Thirteen finds are scattered through every mission, in different places each trip: voice tapes, rock cores, control boards, tissue samples, pump motors, seismic drums and black fossils. The best lie where they sleep. You carry five slots' worth (heavy finds take two), and every kilo makes you slower and louder.
+At least thirteen finds are scattered through every mission, in different places each trip: voice tapes, rock cores, control boards, tissue samples, pump motors, seismic drums and black fossils. The best lie where they sleep. You carry five slots' worth (heavy finds take two), and every kilo makes you slower and louder.
 
-- Lockers open, and top bunks are worth a look. Most hold nothing.
+- Lockers open, and top bunks, shelves and desks are worth a look. Most hold nothing.
 - **Every mission has an assay vault**: the best salvage on the level, more than one pack will hold. A drill is clamped to the door. It takes 80 seconds, jams twice, and brings company the whole time. You can stop it and go quiet; it picks up where it was. Mission 1: Pump Station 2. Mission 2: the boiler house. Mission 3: the crew mess. Mission 4: behind the fans in Plant.
 - It is yours when the hoist reaches the surface. Going deeper instead takes it down with you.
 - If you die, the pack stays where you fell. Get back to it and it is yours again. Die before that and it is gone.
@@ -46,7 +48,7 @@ Thirteen finds are scattered through every mission, in different places each tri
 
 You start with the carbine, the sidearm, a red dot, a weapon light and a plate carrier. A save from an older version keeps the kit it was carrying and is paid for the missions already finished.
 
-**Firing range:** the door beside Okafor. Every weapon is free to try there, bought or not. The crate in the corner fills every magazine.
+**Firing range:** the door beside Okafor. Every weapon is free to try there, bought or not. The paper targets take as many hits as the real thing. The crate in the corner fills every magazine.
 
 **Cabins:** four, off the crew room. In a squad each operator wakes up in their own, with their name and colour over the door.
 
@@ -69,7 +71,7 @@ MAP INSPECTOR on the main menu, or F8 while playing alone. The level is held sti
 | Esc | Pause | | |
 
 ## Operators
-Change yours at the locker in the armoury, or with OPERATOR on the title menu. The look is saved with your game.
+Change yours at the locker in your cabin, or with OPERATOR on the title menu. The look is saved with your game.
 - `scripts/appearance.gd`: every option (parts, colours, presets), plus the operator code
 - `scripts/operator_model.gd`: builds and poses an operator from an appearance; also used for everyone in the hub and mission
 - `scripts/operator_ui.gd`: the customisation screen

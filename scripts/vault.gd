@@ -118,4 +118,10 @@ func _loot() -> void:
 	for i in 4:
 		var k: String = l[i]; var v := int(roundf(Salvage.KINDS[k][4] * Salvage.DEEPER[lv.id] * r.randf_range(.95, 1.14) / 5.0) * 5.0); var key := "vlt_%d" % i
 		if not Salvage.taken.has(key) and not lv.finds.has(key): lv._find(key, k, v, lv.m("vlt%d" % (i + 1)))
+	# and along the shelves: smaller things, and what the people who filled the place kept for a bad day
+	var s := [["gold", 6], ["core", 7], ["board", 9], [["jar", "tape", "core"][r.randi() % 3], 12]]
+	for i in s.size():
+		var k: String = s[i][0]; var v := int(roundf(Salvage.KINDS[k][4] * Salvage.DEEPER[lv.id] * r.randf_range(.90, 1.14) / 5.0) * 5.0); var key := "vlt_%d" % (i + 4)
+		if not Salvage.taken.has(key) and not lv.finds.has(key) and lv.L.marks.has("vlt%d" % s[i][1]): lv._find(key, k, v, lv.m("vlt%d" % s[i][1]))
 	if lv is Mission: lv.item(lv.m("vlt5"), "ammobox", lv.call("_ammo"), 2, "Take ammunition")
+	if lv is Mission and lv.L.marks.has("vlt11"): lv.item(lv.m("vlt8"), "medkit", "medkit", 1, "Take trauma kit"); lv.item(lv.m("vlt11"), "pistolbox", "mags_p", 2, "Take pistol ammunition"); lv.item(lv.m("vlt10"), "battery", "battery", 1, "Take battery")

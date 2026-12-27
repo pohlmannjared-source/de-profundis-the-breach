@@ -34,7 +34,7 @@ func _front(items: Array, back: Callable) -> void:
 	var v := column(110, 190, 380); UI.label(v, "DE PROFUNDIS", 104, Color(.93, .93, .89), true).add_theme_constant_override("line_spacing", -20); UI.label(v, "THE BREACH", 38, UI.LINE, true); UI.label(v, "The farther down you go, the more the radio screams.", 23, Color(UI.TXT, .65)); var s := Control.new(); s.custom_minimum_size.y = 50; v.add_child(s)
 	var bx := VBoxContainer.new(); bx.custom_minimum_size.x = 340; bx.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; bx.add_theme_constant_override("separation", 9); v.add_child(bx)
 	for i in items.size(): var bt := UI.button(bx, items[i][0], items[i][1], 340); if i == 0: bt.grab_focus()
-	var l := UI.label(root, "DEMO   0.9.2     HEADPHONES RECOMMENDED", 18, Color(UI.TXT, .5)); l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); l.position = Vector2(112, -60) + Vector2(0, l.get_viewport_rect().size.y)
+	var l := UI.label(root, "DEMO   0.9.3     HEADPHONES RECOMMENDED", 18, Color(UI.TXT, .5)); l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); l.position = Vector2(112, -60) + Vector2(0, l.get_viewport_rect().size.y)
 
 # ------------------------------------------------------------------ co-op
 func coop(why := "") -> void:

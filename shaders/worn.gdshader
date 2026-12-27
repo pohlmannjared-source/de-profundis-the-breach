@@ -13,6 +13,7 @@ uniform float bump = 0.6;
 uniform float grime = 0.6;
 uniform vec3 edge_col : source_color = vec3(0.6,0.57,0.53);
 uniform float edge_metal = 0.95;
+uniform float clean = 0.0; // 1 = fresh even paint (the station itself)
 uniform sampler2D noisepack : filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_n : hint_normal, filter_linear_mipmap, repeat_enable;
 varying vec3 op; varying vec3 on;
@@ -29,13 +30,13 @@ void fragment(){
 	float halo = smoothstep(th-0.09, th, m) * step(0.001, rust);
 	vec3 base = paint;
 	if(stripe_scale > 0.0){ float s = abs(fract((op.x+op.z+op.y)*stripe_scale)-0.5); base = mix(paint, stripe, smoothstep(0.245,0.255,s)); }
-	base *= 0.80 + 0.42*b.r*0.8 + (rnd-0.5)*0.22;
+	base *= mix(0.80 + 0.42*b.r*0.8 + (rnd-0.5)*0.22, 0.97 + (rnd-0.5)*0.10, clean);
 	float gr = clamp(smoothstep(0.45,0.80,a.b*0.6+a.r*0.4) + (1.0-ao)*0.9, 0.0, 1.0)*grime;
 	base = mix(base, base*0.28 + vec3(0.006,0.004,0.002), gr);
 	base = mix(base, vec3(0.10,0.038,0.014), halo*0.5);
 	vec3 rc = mix(vec3(0.050,0.017,0.007), vec3(0.26,0.085,0.024), smoothstep(0.3,0.72,b.g));
 	vec3 c = mix(base, rc, ru);
-	float bare = clamp(smoothstep(0.50,0.86, e*0.78*wear + b.g*0.42), 0.0, 1.0)*(1.0-ru*0.6)*step(0.001,wear);
+	float bare = clamp(smoothstep(0.50,0.86, e*0.78*wear + b.g*0.42), 0.0, 1.0)*(1.0-ru*0.6)*step(0.001,wear)*(1.0-clean*0.75);
 	c = mix(c, edge_col, bare*0.75);
 	ALBEDO = c * mix(0.45,1.0,ao);
 	METALLIC = mix(mix(metal, 0.0, max(ru, gr*0.4)), edge_metal, bare);

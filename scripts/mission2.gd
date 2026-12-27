@@ -19,6 +19,7 @@ func start(c: int) -> void:
 	for k in ["heat1", "heat2", "heat3", "heat4"]: warm.append(tag(k).global_position); Snd.loop3d("gas", tag(k), -12, 12)
 	for w in get_tree().get_nodes_in_group("water"): _set_level(w, WL[w.get_meta("id")][c])
 	grate = _make_grate(); _sewers(); _wheels(); _papers(); _drums(true)
+	radio = StrongDoor.wrap(tag("teovault"))
 	for i in 3:
 		if c >= [1, 2, 4][i]: _sluice(i, true)
 	survivor = Survivor.create(m("teo") + Vector3.UP * .1, PI); add_child(survivor); survivor.lost.connect(func(): ev("_teo_lost"))
@@ -37,6 +38,7 @@ func start(c: int) -> void:
 	_tapping(); [_arrive, _east, _culvert, _wake_teo, _home, _last_leg][c].call()
 
 ## The boiler house stays shut until the third gate has drained: no way round the mission through its back doors.
+var radio: StrongDoor     ## Teo is behind it
 var north: Bulkhead       ## to the west gallery: opens for the way home
 var south: Bulkhead       ## to the drain tunnel: opens with gate three
 func door_gate() -> String: return "" if opened[2] else "Interlocked. Sluice gate 3 has to drain first"
@@ -127,6 +129,7 @@ func _culvert() -> void:
 	ev("_teo_found", [false]); say("Teo", "Don't shoot. Please don't shoot. I'm Teo. I'm with Kilo. I was with Kilo."); await wait(6.0); save_cp(3); _wake_teo()
 
 func _teo_found(quick: bool) -> void:
+	radio.swing(quick)
 	survivor.found = true; survivor.talk.enabled = true; survivor.order(true); survivor.cough_t = 30.0; if not quick: Snd.play("sting", -8)
 
 func _wake_teo() -> void:
@@ -190,7 +193,7 @@ func _drums(all := false) -> void:
 func _tick(_dt: float) -> void:
 	_drums()
 	for i in range(1, 5): var r := tag("raft%d" % i); var d := depth_at(Vector3(r.global_position.x, -9, r.global_position.z)); if d > 0.0: var y: float = maxf(-9.0 + d - .02, [-1.05, -1.95, -2.95, -2.95][i - 1]); r.position.y = y + sin(lvl_t * .9 + i) * .02; r.rotation.z = sin(lvl_t * .7 + i * 2.0) * .02
-	if player.under != under_env: under_env = player.under; env.fog_enabled = under_env; env.fog_light_color = Color(.02, .10, .085); env.fog_density = .11; if under_env: Snd.play("splash", -10, .7)
+	if player.under != under_env: under_env = player.under; murk(under_env); if under_env: Snd.play("splash", -10, .7)
 	if survivor and survivor.found and not over: if survivor.down: hud.bar["t"] = ["TEO IS DOWN   0:%02d" % int(ceil(clampf(survivor.bleed, 0, 99))), survivor.bleed / Survivor.BLEED, Color(1, .35, .25)]
 	else: hud.bar.erase("t")
 	if survivor and not survivor.down: hud.bar.erase("t")
