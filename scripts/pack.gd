@@ -21,7 +21,7 @@ static func ahead(p: Vector3) -> Vector3:
 		if d.length() > 2.5: return p + d.normalized() * clampf(d.length() / maxf(dt, .5) * 4.0, 3.0, 9.0)
 	return p
 
-static func _can(c: Creature) -> bool: return c.alive and not c.puppet and not c.glass and not c.held and c.kind != Creature.MATRIARCH
+static func _can(c: Creature) -> bool: return c.alive and not c.puppet and not c.glass and not c.held and c.kind not in [Creature.MATRIARCH, Creature.INFECTED, Creature.LONGMAN]
 
 ## `c` has just heard something worth killing. Everyone awake and near enough gets a part to play.
 static func rally(c: Creature, pos: Vector3) -> void:

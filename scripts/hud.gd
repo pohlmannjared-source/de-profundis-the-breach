@@ -29,6 +29,7 @@ var fade_to := 0.0
 var fade_v := 1.0
 var hint := ""
 var markers: Array = []
+var charge := 0.0         ## 0..1, how far a melee blow is drawn back
 var pins := {}            ## packs left lying about: key -> [position, text]
 var bar := {}
 var wet := 0.0
@@ -132,6 +133,7 @@ func _draw_c() -> void:
 		var bw := 340.0; var bx := c.x - bw * .5; var by := c.y + 112.0; canvas.draw_rect(Rect2(bx - 5, by - 5, bw + 10, 54), Color(0, 0, 0, .66)); canvas.draw_rect(Rect2(bx, by, bw * v, 14), col); canvas.draw_rect(Rect2(bx - 5, by - 5, bw + 10, 24), Color(1, 1, 1, .35 * fade_a), false, 1.5)
 		canvas.draw_string(G.font_b, Vector2(bx, by + 42), "DONE" if hold <= 0.0 else "%d%%" % int(v * 100.0), HORIZONTAL_ALIGNMENT_CENTER, bw, 24, Color(1, 1, 1, fade_a))
 	if scope < .01 and player.ads < .5 and player.shield_up < .5 and not player.no_weapons or player.focus: canvas.draw_circle(c, 2.0, Color(1, 1, 1, .55))
+	if charge > .08: var full := charge >= .97; canvas.draw_arc(c, 17, PI / 2 - PI * charge, PI / 2 + PI * charge, 40, Color(1, .62, .18, .95) if full else Color(1, 1, 1, .6), 3.0 if full else 2.0, true)
 	for m in markers + pins.values():
 		var cam := player.cam; if cam.is_position_behind(m[0]) or cam.global_position.distance_to(m[0]) < .3: continue
 		var p := cam.unproject_position(m[0]) * (s / Vector2(player.get_viewport().get_visible_rect().size)); p = p.clamp(Vector2(70, 110), s - Vector2(70, 170)); var a := .85; canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -9), p + Vector2(8, 0), p + Vector2(0, 9), p + Vector2(-8, 0)]), Color(AMBER, a * .9)); canvas.draw_string(G.font_b, p + Vector2(-60, -16), "%s %dm" % [m[1], int(cam.global_position.distance_to(m[0]))], HORIZONTAL_ALIGNMENT_CENTER, 120, 18, Color(AMBER, a))
@@ -153,7 +155,8 @@ func _draw_c() -> void:
 	if player.o2 < 99: _bar(x, yy, 190, player.o2 / 100.0, Color(.95, .5, .2) if player.in_low_o2 else Color(.55, .85, 1), "OXYGEN LOW" if player.in_low_o2 else "BREATH"); yy -= 34
 	if player.chill > 4: _bar(x, yy, 190, player.chill / 100.0, Color(.55, .80, 1) if player.chill < 75 or fmod(player.stats.time, .8) < .45 else Color(1, 1, 1), "COLD" if player.chill < 100 else "FREEZING  -  GET DRY"); yy -= 34
 	if player.shield_node and player.shield_hp > 0: _bar(x, yy, 190, player.shield_hp / 100.0, Color(.6, .65, .75), "SHIELD"); yy -= 34
-	if player.stress > .35: _bar(x, yy, 190, player.stress, Color(.8, .3, .25), "STRESS")
+	if player.wind < 99: _bar(x, yy, 190, player.wind / 100.0, Color(.82, .80, .62) if player.wind > 25 else Color(.95, .4, .2), "WIND"); yy -= 34
+	if player.stress > .35 and not (G.level and G.level.get("mind")): _bar(x, yy, 190, player.stress, Color(.8, .3, .25), "STRESS")
 	if player.in_gas and fmod(player.stats.time, .9) < .5: canvas.draw_string(G.font_b, Vector2(0, 120), "METHANE  -  DO NOT FIRE", HORIZONTAL_ALIGNMENT_CENTER, s.x, 34, Color(1, .3, .15))
 	var by := 74.0
 	for k in bar: var b: Array = bar[k]; canvas.draw_string(G.font_b, Vector2(0, by), b[0], HORIZONTAL_ALIGNMENT_CENTER, s.x, 26, C); canvas.draw_rect(Rect2(c.x - 210, by + 12, 420, 7), Color(0, 0, 0, .6)); canvas.draw_rect(Rect2(c.x - 210, by + 12, 420 * clampf(b[1], 0, 1), 7), b[2] if b.size() > 2 else AMBER); by += 52.0

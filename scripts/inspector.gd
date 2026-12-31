@@ -4,7 +4,7 @@ extends Node3D
 ## Opened from the main menu, or with F8 in the middle of a solo mission.
 
 const DIR := "user://map_notes/"
-const LEVELS := [["hub", "Operations centre"], ["tutorial", "Training wing"], ["mission1", "1  Dead Air"], ["mission2", "2  Black Water"], ["mission3", "3  Load-Bearing"], ["mission4", "4  The Quiet Floor"]]
+const LEVELS := [["hub", "Army camp"], ["mission1", "1  Roll Call"], ["mission2", "2  The Narrow Street"]]
 const TYPES := ["Hole or gap", "Floating", "Clipping", "Blocked or stuck", "Lighting", "Looks wrong", "Too empty", "Idea"]
 const COLS := [Color(1, .25, .2), Color(1, .55, .15), Color(1, .8, .2), Color(.95, .35, .8), Color(.6, .85, 1), Color(1, 1, 1), Color(.6, .6, .7), Color(.45, 1, .55)]
 const LAMP := [["LAMP", 26.0, 3.0], ["LAMP STRONG", 60.0, 7.0], ["LAMP OFF", 1.0, 0.0]]

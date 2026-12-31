@@ -9,7 +9,7 @@ signal found_changed
 const PORT := 24640       ## UDP. The only port that matters for playing
 const FIND_PORT := 24641  ## UDP. Only used to list games by itself; joining by address does not need it
 const MAX := 4
-const VERSION := "0.9.3"
+const VERSION := "0.15.0"
 
 var on := false
 var host := false
@@ -89,7 +89,7 @@ func _on_joined() -> void: _joining = 0.0; _hello.rpc_id(1, VERSION, card())
 	var id := multiplayer.get_remote_sender_id()
 	var why := ""
 	if v != VERSION: why = "The host has version %s and you have %s. Everyone needs the same download." % [VERSION, v]
-	elif G.main.where != "hub" or G.level.get("going"): why = "That squad is already underground. Join when they are back at the operations centre."
+	elif G.main.where != "hub" or G.level.get("going"): why = "That squad is already underground. Join when they are back at the camp."
 	elif roster.size() >= MAX: why = "That squad is full."
 	if why != "":
 		_refused.rpc_id(id, why); await get_tree().create_timer(.6).timeout
@@ -119,7 +119,7 @@ func _push() -> void: ## host: settle colours so no two operators share one, the
 
 @rpc("authority", "reliable") func _roster(r: Dictionary) -> void: roster = r; changed.emit(); sync_mates()
 
-## In the operations centre people come and go, and change what they wear.
+## In the camp people come and go, and change what they wear.
 func sync_mates() -> void:
 	if not on or G.main.where != "hub" or not is_instance_valid(G.level) or not G.level.get("up"): return
 	for id in roster:
@@ -274,7 +274,7 @@ func who(id: int) -> Node3D: return G.player if id == me() else mates.get(id)
 func shot(w: String, sup: bool, hit: Vector3, surf: String) -> void: if on: _shot.rpc(w, sup, hit, surf)
 @rpc("any_peer", "unreliable") func _shot(w: String, sup: bool, hit: Vector3, surf: String) -> void:
 	var m = mates.get(multiplayer.get_remote_sender_id())
-	if m and is_instance_valid(m) and G.WEAPONS.has(w) and w not in ["shield", "axe"]: m.shoot(w, sup, hit, surf)
+	if m and is_instance_valid(m) and G.WEAPONS.has(w) and not G.WEAPONS[w].has("melee") and w != "shield": m.shoot(w, sup, hit, surf)
 
 func toss(kind: String, p: Vector3, v: Vector3, av: Vector3) -> void: if on: _toss.rpc(kind, p, v, av)
 @rpc("any_peer", "reliable") func _toss(kind: String, p: Vector3, v: Vector3, av: Vector3) -> void:
@@ -323,8 +323,9 @@ func send_creatures() -> void:
 		if not c.alive and c.rig.dead >= 1.0:
 			c.sent_dead += 1
 			if c.sent_dead > 30: continue
-		var r: Vector3 = c.rotation; a.append_array([c.nid, c.global_position.x, c.global_position.y, c.global_position.z, r.x, r.y, r.z, 0.0 if c.alive else 1.0, c.rig.speed, c.rig.alert, c.rig.jaw, c.rig.strike, c.rig.look.x, c.rig.crouch, c.rig.scale.x, c.kind])
+		var r: Vector3 = c.rotation; a.append_array([c.nid, c.global_position.x, c.global_position.y, c.global_position.z, r.x, r.y, r.z, 0.0 if c.alive else 1.0, c.rig.speed, c.rig.alert, c.rig.jaw, c.rig.strike, c.rig.look.x, c.rig.crouch, c.rig.scale.x, c.code()])
 	_seq += 1
+	if a.is_empty(): _cr.rpc(_seq, a) # still say so, or the last one to leave stays standing on everyone else's screen
 	for i in range(0, a.size(), 160): _cr.rpc(_seq, a.slice(i, i + 160)) # ten to a packet, so none is too big for a VPN tunnel
 
 @rpc("authority", "unreliable_ordered") func _cr(seq: int, a: PackedFloat32Array) -> void:
@@ -333,8 +334,8 @@ func send_creatures() -> void:
 		var o := i * 16; var id := int(a[o]); var c = _puppets.get(id)
 		if c == null:
 			if a[o + 7] > .5: continue
-			c = Creature.new(); c.puppet = true; c.nid = id; c.kind = clampi(int(a[o + 15]), 0, 2); c.position = Vector3(a[o + 1], a[o + 2], a[o + 3]); G.level.add_child(c); _puppets[id] = c
-		if is_instance_valid(c): c.feed(a.slice(o, o + 16), seq)
+			c = Creature.make(clampi(int(a[o + 15]) % 10, 0, 4)); c.puppet = true; c.nid = id; c.position = Vector3(a[o + 1], a[o + 2], a[o + 3]); G.level.add_child(c); _puppets[id] = c
+		if is_instance_valid(c): c.feed(a.slice(o, o + 16), seq); c.uncode(int(a[o + 15]))
 	for id in _puppets.keys():
 		var c = _puppets[id]
 		if not is_instance_valid(c): _puppets.erase(id)
@@ -350,6 +351,11 @@ func chop(id: int, p: Vector3, dir: Vector3) -> void: _chop.rpc_id(1, id, p, dir
 @rpc("any_peer", "reliable") func _chop(id: int, p: Vector3, dir: Vector3) -> void:
 	if not host: return
 	for c in get_tree().get_nodes_in_group("creature"): if c.nid == id: c.by = multiplayer.get_remote_sender_id(); c.chop(p, dir)
+
+func blow(id: int, w: String, hv: bool, p: Vector3, dir: Vector3, part: String) -> void: _blow.rpc_id(1, id, w, hv, p, dir, part)
+@rpc("any_peer", "reliable") func _blow(id: int, w: String, hv: bool, p: Vector3, dir: Vector3, part: String) -> void:
+	if not host or w not in G.SIDES or w == "pistol": return
+	for c in get_tree().get_nodes_in_group("creature"): if c.nid == id: c.by = multiplayer.get_remote_sender_id(); c.blow(w, hv, p, dir, part)
 
 ## Host: a mine went off. Everyone sees the same one do it.
 func zap(k: String) -> void: if on and host: _zap.rpc(k)

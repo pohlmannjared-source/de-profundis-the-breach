@@ -95,6 +95,16 @@ func headroom(n: Node3D, size: float) -> float:
 		var h := s.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + Vector3.UP * 8.0, 1)); if h: b = minf(b, h.position.y - o.y)
 	return b
 
+## Is anybody standing here lit up by the lamps of the level? Creatures do not care. The infected do.
+var _lamps: Array = []
+func lit(p: Vector3) -> bool:
+	if _lamps.is_empty(): for g in L.light_groups.values(): _lamps.append_array(g)
+	for l in _lamps:
+		if is_instance_valid(l) and l.visible and l.light_energy > .35:
+			var r: float = (l.omni_range if l is OmniLight3D else l.spot_range) * .62
+			if l.global_position.distance_squared_to(p) < r * r: return true
+	return false
+
 func pocket(_p: Vector3) -> float: return 0.0 ## how much lower the water stands where air is trapped
 func _exit_tree() -> void: if G.settings_changed.is_connected(_q): G.settings_changed.disconnect(_q)
 static func peek(level: String, n: String) -> Vector3: ## marker position before the level is built
@@ -295,7 +305,7 @@ func lever_tick(it: Interact, node: Node3D, from := -.75, to := .75) -> void:
 func _dead() -> void:
 	if over: return
 	over = true; player.lose_pack(); hud.clear_say(); player.disarm(true); var t := create_tween(); t.set_parallel(); t.tween_property(player.head, "position:y", .28, .7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BOUNCE); t.tween_property(player.head, "rotation:z", 1.2, .7); await wait(1.0); hud.fade_out(1.2); await wait(1.4); if not is_instance_valid(self): return
-	var pk := "\nYour pack is where you fell. Die again before you reach it and it is gone." if Salvage.loose.values().any(func(q): return q[0] == "bag" and q[3] == Net.me()) else ""; G.main.show_dead((why if why != "" else "The whole squad stopped transmitting." if Net.on else "You stopped transmitting at -%d m." % G.depth(id)) + pk)
+	var pk := "\nYour pack is where you fell. Die again before you reach it and it is gone." if Salvage.loose.values().any(func(q): return q[0] == "bag" and q[3] == Net.me()) else ""; G.main.show_dead((why if why != "" else "The whole squad stopped transmitting." if Net.on else "You stopped transmitting at -%d m." % G.depth(id) if G.depth(id) > 0 else "You stopped answering, forty metres from your own bed.") + pk)
 
 func retry() -> void:
 	if Net.on: Net.begin(id, cp)

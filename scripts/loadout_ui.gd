@@ -65,7 +65,9 @@ func _left() -> void:
 			for w in G.PRIMARIES:
 				var q := UI.button(bx, _tag(G.WEAPONS[w].name, w), func(): _pick(w, func(): G.loadout.primary = w)); q.toggle_mode = true; q.button_pressed = G.loadout.primary == w and want == "" or want == w; _dim(q, w)
 			_att(bx, G.loadout.primary)
-		elif tab == "pistol": _att(bx, "pistol")
+		elif tab == "pistol":
+			for w in G.SIDES: var q := UI.button(bx, _tag(G.WEAPONS[w].name, w), func(): _pick(w, func(): G.loadout.side = w)); q.toggle_mode = true; q.button_pressed = G.loadout.side == w and want == "" or want == w; _dim(q, w)
+			if G.loadout.side == "pistol": _att(bx, "pistol")
 		elif tab == "gear":
 			for g in G.GEAR:
 				if not G.fits(g, G.loadout.primary): continue
@@ -100,6 +102,7 @@ func _bought() -> void: ## straight into your hands
 	var id := want; if not G.buy(id): Snd.play("ui_bad", -4, 1, "UI"); return
 	want = ""; Snd.play("coins", -3, 1, "UI")
 	if id in G.PRIMARIES: G.loadout.primary = id
+	elif id in G.SIDES: G.loadout.side = id
 	elif id == "axe": G.loadout.axe = true
 	elif id == "plates": G.loadout.armour = 2
 	elif id in ["frag", "mine"]: G.loadout.gear[id] = 1
@@ -108,10 +111,11 @@ func _bought() -> void: ## straight into your hands
 		for s in G.ALLOWED[w]: for o in G.ATTACH[s]: if o[0] == id: G.loadout.att[w][s] = id
 	G.save(); _all()
 
+func l_side() -> String: return G.loadout.side
 func _show() -> void:
 	if shown: shown.queue_free()
 	var id: String = want if want in G.PRIMARIES else G.loadout.primary
-	if tab == "pistol": id = "pistol"
+	if tab == "pistol": id = want if want in G.SIDES else l_side()
 	if tab == "gear": id = show_id if G.GEAR.has(show_id) else "medkit"
 	if tab == "protect": id = "axe" if show_id == "axe" else "rebreather"
 	if G.WEAPONS.has(id): shown = WeaponModel.create(id, _worn(id))
@@ -129,10 +133,11 @@ func _worn(id: String) -> Dictionary:
 func _right() -> void:
 	_clear(right); cash.text = Salvage.money(G.progress.cash); var l: Dictionary = G.loadout; var w := G.weight(); wbar.value = w; wlab.text = "%.1f / %.0f kg" % [w, G.cap()]; var over := w > G.cap(); wlab.add_theme_color_override("font_color", Color(1, .35, .25) if over else UI.TXT); done.disabled = over; done.text = "TOO HEAVY" if over else "CONFIRM LOADOUT"
 	var f := StyleBoxFlat.new(); f.bg_color = Color(1, .3, .2) if over else UI.LINE; wbar.add_theme_stylebox_override("fill", f)
-	var id: String = (want if want in G.PRIMARIES else l.primary) if tab != "pistol" else "pistol"
+	var id: String = (want if want in G.PRIMARIES else l.primary) if tab != "pistol" else (want if want in G.SIDES else l_side())
 	if tab in ["primary", "pistol"]:
 		var d: Dictionary = G.WEAPONS[id]; UI.label(right, d.name.to_upper(), 34, UI.LINE, true); var r := UI.rich(right, d.desc); r.custom_minimum_size.y = 80
-		if d.has("dmg"):
+		if d.has("side"): UI.bar(right, "Damage", d.dmg / 160.0); UI.bar(right, "Speed", clampf(.42 / d.dur, 0, 1)); UI.bar(right, "Stopping power", clampf(d.stag / 1.0, .05, 1)); UI.bar(right, "Reach", d.reach / 3.0); UI.bar(right, "Charge time", float(d.get("charge", .45)) / 1.2, Color(.95, .7, .25)); UI.bar(right, "Breath it costs", d.wind / 30.0, Color(.95, .3, .2)); UI.rich(right, "[b]Click[/b] for a quick swing. [b]Hold[/b] until the arc closes, then let go for a charged one.\n[b]Aim[/b] guards.  [b]%s[/b] shoves.\nIt takes the place of the pistol, so you will have nothing to fire on a rope." % G.key("melee"), 21)
+		elif d.has("dmg"):
 			var a: Dictionary = _worn(id); var sup: bool = a.get("muzzle") == "suppressor"; UI.bar(right, "Damage", d.dmg * d.pellets / 160.0); UI.bar(right, "Fire rate", d.rpm / 700.0); UI.bar(right, "Accuracy", clampf(1.0 - d.spread / 4.0 + (.12 if a.get("optic", "none") != "none" else 0.0), 0, 1)); UI.bar(right, "Control", clampf(1.0 - d.recoil * (.72 if a.get("under") == "foregrip" else 1.0) / 3.6, 0, 1)); UI.bar(right, "Loudness", d.noise * (.30 if sup else 1.0) / 90.0, Color(.95, .3, .2)); UI.label(right, "Heard from about %d m" % int(d.noise * (.30 if sup else 1.0)), 20, Color(UI.TXT, .7)); UI.label(right, "Magazine: %d" % d.mag, 20, Color(UI.TXT, .7))
 		else: UI.bar(right, "Protection", 1.0); UI.bar(right, "Mobility", .25)
 	elif tab == "gear":

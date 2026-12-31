@@ -4,7 +4,7 @@ extends Node
 signal noise(pos: Vector3, radius: float, src: Node)
 signal settings_changed
 
-const SAVE := "user://de_profundis.json"
+const SAVE := "user://de_profundis_breach.json"
 const CAP := 34.0  ## kg a single operator can carry
 
 const WEAPONS := {
@@ -16,7 +16,17 @@ const WEAPONS := {
 	"axe": {name="Miner's Pick", desc="Kills anything asleep with one silent blow, bar the matriarch. Awake, an adult takes two, and a miss leaves you wide open.", kg=3.1, melee=true, mag=1, ammo="", ammo_name=""},
 	"shield": {name="Breacher Shield", desc="Ballistic shield with one torch. Raise it and nothing gets through the front. You fight with the sidearm.", kg=8.2},
 	"pistol": {name="SP-9 Tact", desc="9 mm sidearm. The only gun you can use on a rope or with your hands full.", kg=.9, dmg=27.0, rpm=380.0, mag=15, pellets=1, spread=.8, recoil=.8, noise=46.0, auto=false, reload=1.7, snd="pistol", ammo="mags_p", ammo_name="mags"},
+	# melee sidearms. dur: seconds for a quick swing; hit: when it lands; stag: how long it stops them; wind: what it takes out of you
+	"machete": {name="Machete", desc="Quick, and it takes limbs. Two cuts to the changed arm and an infected has no claw left to hit you with. Little weight behind it: it will not stop a rush.", kg=.8, melee=true, side=true, mag=1, ammo="", ammo_name="", dmg=44.0, dur=.46, hit=.36, reach=2.0, stag=.0, wind=11.0, wide=1, limb=1.0, noise=3.0},
+	"wrench": {name="Pipe Wrench", desc="Halloran's. Every blow staggers, and one to the head puts them on the floor. Does a bit of everything.", kg=1.9, melee=true, side=true, mag=1, ammo="", ammo_name="", dmg=58.0, dur=.66, hit=.42, reach=1.9, stag=.8, wind=16.0, wide=1, limb=.35, noise=6.0},
+	"fireaxe": {name="Fire Axe", desc="Slow, wide and heavy. One swing goes through two of them. Miss, and you will wish you had not.", kg=3.4, melee=true, side=true, mag=1, ammo="", ammo_name="", dmg=96.0, dur=.98, hit=.46, reach=2.3, stag=.6, wind=26.0, wide=2, limb=.75, noise=9.0, wood=true},
+	"knife": {name="Trench Knife", desc="Fast and nearly silent. Charges in a blink. Poor at breaking anything, deadly to whatever has not noticed you.", kg=.4, melee=true, side=true, mag=1, ammo="", ammo_name="", dmg=36.0, dur=.36, hit=.34, reach=1.7, stag=.0, wind=7.0, wide=1, limb=.6, noise=1.5, charge=.35, power=1.7, breaks=.5},
+	"bat": {name="Nail Bat", desc="The all-rounder. Wide swings that throw them back, and it will take two at once.", kg=1.4, melee=true, side=true, mag=1, ammo="", ammo_name="", dmg=52.0, dur=.62, hit=.40, reach=2.1, stag=1.0, wind=15.0, wide=2, limb=.3, noise=6.0, charge=.65, power=2.1, breaks=.9},
+	"spear": {name="Spear", desc="A leaf spring ground to a point on two metres of pipe. Reaches further than they can. Thrusts at one thing at a time.", kg=2.2, melee=true, side=true, mag=1, ammo="", ammo_name="", dmg=62.0, dur=.80, hit=.44, reach=3.0, stag=.5, wind=17.0, wide=1, limb=.4, noise=4.0, charge=.75, power=2.2, breaks=.7},
+	"sledge": {name="Breaching Maul", desc="Very slow. A full charge breaks an arm outright and flattens what is beside it. Miss and you are standing there holding it.", kg=5.0, melee=true, side=true, mag=1, ammo="", ammo_name="", dmg=110.0, dur=1.15, hit=.50, reach=2.3, stag=1.2, wind=30.0, wide=2, limb=.8, noise=12.0, wood=true, charge=1.1, power=2.6, breaks=1.6},
 }
+const SIDES := ["pistol", "machete", "wrench", "fireaxe", "knife", "bat", "spear", "sledge"]
+const TWO_HANDED := ["axe", "fireaxe", "bat", "spear", "sledge"] ## both arms busy: a shield goes on your back
 const PRIMARIES := ["carbine", "smg", "marksman", "lmg", "shotgun", "shield"]
 const ATTACH := {
 	"optic": [["none", "Iron sights", 0.0], ["reddot", "Red dot", .15], ["scope", "3x scope", .35]],
@@ -29,7 +39,7 @@ const GEAR := {
 	"mags_c": ["Carbine magazine", .48, 8], "mags_s": ["SMG magazine", .36, 9], "mags_m": ["Marksman magazine", .46, 9], "belt": ["Belt box, 100 rounds", 2.7, 4], "shells": ["12-gauge shells x4", .20, 9], "mags_p": ["Pistol magazine", .25, 6], "medkit": ["Trauma kit", .9, 4], "flare": ["Flare", .22, 6],
 	"chem": ["Chem-light", .04, 10], "noisemaker": ["Noisemaker", .35, 4], "charge": ["Breaching charge", 1.6, 2], "battery": ["Battery", .3, 4], "frag": ["Frag grenade", .42, 4], "mine": ["Shock mine", 1.1, 3], }
 ## What Okafor charges. Anything not on this list is standard issue.
-const PRICE := {"shotgun": 600, "smg": 900, "shield": 800, "marksman": 1500, "lmg": 2200, "axe": 500, "scope": 450, "suppressor": 700, "foregrip": 250, "plates": 1200, "frag": 500, "mine": 650}
+const PRICE := {"shotgun": 600, "smg": 900, "shield": 800, "marksman": 1500, "lmg": 2200, "axe": 500, "spear": 400, "sledge": 600, "machete": 450, "fireaxe": 700, "scope": 450, "suppressor": 700, "foregrip": 250, "plates": 1200, "frag": 500, "mine": 650}
 ## Work done at the fitting station, one price per step.
 const UPGRADES := {
 	"health": {name = "Conditioning", what = "Maximum health", cost = [400, 900, 1600], now = ["100", "115", "130", "150"], text = "Altitude, cold water and somebody shouting. You can lose more before you go down."},
@@ -39,22 +49,19 @@ const UPGRADES := {
 	"loot": {name = "Looter", what = "Extra ammunition found", cost = [400, 900, 1500], now = ["None", "1 box in 3 has one more", "2 boxes in 3 have one more", "Every box has one more"], text = "Pockets, false bottoms, the box behind the box. You learn where people hide things."},
 }
 static func fits(g: String, primary: String) -> bool: ## is this ammunition for the gun being carried (or not ammunition at all)?
-	return g == "mags_p" or g not in ["mags_c", "mags_s", "mags_m", "belt", "shells"] or WEAPONS[primary].get("ammo", "") == g
+	return g not in ["mags_c", "mags_s", "mags_m", "belt", "shells", "mags_p"] or g == "mags_p" and G.loadout.side == "pistol" or WEAPONS[primary].get("ammo", "") == g
 const ARMOUR := [["None", 0.0, 0.0], ["Plate carrier", 6.5, .30], ["Heavy plates", 11.0, .50]]
 const TOGGLES := {"nvg": ["Night vision", .7], "rebreather": ["Rebreather", 2.4], "axe": ["Miner's pick", 3.1]}
-const DEFAULT := {"primary": "carbine", "att": {"carbine": {"optic": "reddot", "muzzle": "none", "under": "none", "light": "light"}, "shotgun": {"optic": "none", "light": "light"}, "pistol": {"muzzle": "none", "light": "light"}, "smg": {"optic": "reddot", "light": "light"}, "marksman": {"optic": "scope", "light": "light"}, "lmg": {"optic": "none", "light": "light"}, "axe": {}, "shield": {}},
+const DEFAULT := {"primary": "carbine", "side": "wrench", "att": {"carbine": {"optic": "reddot", "muzzle": "none", "under": "none", "light": "light"}, "shotgun": {"optic": "none", "light": "light"}, "pistol": {"muzzle": "none", "light": "light"}, "smg": {"optic": "reddot", "light": "light"}, "marksman": {"optic": "scope", "light": "light"}, "lmg": {"optic": "none", "light": "light"}, "axe": {}, "shield": {}},
 	"gear": {"mags_c": 4, "mags_s": 5, "mags_m": 4, "belt": 1, "shells": 5, "mags_p": 2, "medkit": 2, "flare": 2, "chem": 4, "noisemaker": 2, "charge": 1, "battery": 1, "frag": 0, "mine": 0}, "armour": 1, "nvg": true, "rebreather": true, "axe": false}
 
 ## The story so far, chosen at the chart table in the operations centre.
 const MISSIONS := [
-	{"id": "mission1", "title": "DEAD AIR", "level": 640, "tasks": ["Restore power at Generator Hall 2", "Get through Bulkhead 04", "Find Kilo's camp", "Go down their rope and recover the recorder", "Get back to the hoist"],
-		"text": "Survey Kilo went down to Level 640 nineteen days ago to put a seismic recorder in the floor of the old drill chamber. Four people. Their last transmission was eleven seconds long and nobody was speaking.\n\n[b]Get the recorder.[/b] It weighs eighteen kilos and it knows what the ground was doing when they stopped talking.", "haz": "Total darkness, dead air, methane. Hostile fauna: [b]blind[/b], hunts by sound."},
-	{"id": "mission2", "title": "BLACK WATER", "level": 780, "tasks": ["Drain a way through with the sluice gates", "Follow the tapping to Relay 7", "Bring back whoever is making it"],
-		"text": "There is tapping on the pipes at Level 780. Three, three, two. It started the night Kilo went quiet, and it has not stopped to sleep.\n\nThe pumping station down there is under water. Three sluice gates still work by hand. [b]Each one opens a road and drowns another.[/b]", "haz": "Deep, freezing water. Get dry by a heater. [b]Sound carries twice as far through water[/b], for you and for them. Rebreather strongly advised."},
-	{"id": "mission3", "title": "LOAD-BEARING", "level": 930, "tasks": ["Carry the hydraulic jacks to three failing supports", "Brace all three to release the interlock", "Find what the drill broke into", "Decide what to do about it"],
-		"text": "Level 930 is a mine held up by three steel frames, and all three are giving way. The door to the drill face will not open until they are braced.\n\nEvery shot you fire goes into the roof. [b]The ground shakes about once a minute. While it does, they are as deaf as you are.[/b] That is when you make your noise.", "haz": "Rockfall: watch for dust before the stone. Detonators may still be in the magazine off the east hall."},
-	{"id": "mission4", "title": "THE QUIET FLOOR", "level": 1040, "tasks": ["Get in through reception without waking anybody", "Copy three research files", "Open the last door: its motor is loud, so cover it"],
-		"text": "The mine is supposed to end at 930. Mercer has found a stop on the hoist a hundred and ten metres below that. It is on nobody's drawings, and it has been drawing power every day for eleven weeks.\n\nSomebody built a whole floor down there. [b]Nobody has answered the telephone.[/b] Find out who they were and what they were doing, and bring back the paperwork.", "haz": "Dozens asleep, wall to wall. [b]A single shot will wake the floor.[/b] They sleep through steady noise and wake for sudden noise. Bring a suppressor, and don't use it."}]
+	{"id": "mission1", "title": "ROLL CALL", "level": 90, "tasks": ["Report to the last section's camp", "Find the spare fuse", "Restore the lamp line", "Get back to the cage"],
+		"text": "Section B of the 4th Penal Company made camp on the brick level, ninety metres down. Eight men. Eight days ago they stopped answering the morning roll.\n\n[b]Find the camp and get their lamp line running.[/b] The army wants light in those streets before it sends anything it cares about.", "haz": "No light until you make it. Guns are issued with one spare magazine. [b]Carry the wrench.[/b]"},
+	{"id": "mission2", "title": "THE NARROW STREET", "level": 110, "tasks": ["Follow Section B's trail north", "Find a way through the locked yard", "Find where the trail stops", "Get back to the cage"],
+		"text": "The lamps you lit showed movement north of the camp. Section B's prints lead that way, between houses built a shoulder apart.\n\n[b]Follow them.[/b] The captain wants to know where they stop.", "haz": "No room to go round anything. Somebody is walking in there. [b]Bullets will not put him down: break an arm.[/b]"}]
+const DRILL := -2 ## basic training on the briefing screen: not a mission, so not in the list
 static func depth(level: String) -> int:
 	for q in MISSIONS: if q.id == level: return q.level
 	return 0
@@ -73,7 +80,7 @@ const DIFF := [
 	{"name": "NIGHTMARE", "hp": 1.8, "dmg": 2.2, "hear": 1.45, "run": 1.13, "more": 1.0, "ammo": 1, "pay": 2.2, "text": "Three or four hits and you are dead. They hear nearly everything. Salvage is worth more than double."}]
 func diff_n() -> int: return clampi(Net.diff if Net.client() else int(progress.diff), 0, DIFF.size() - 1) ## the host decides for the squad
 func dif() -> Dictionary: return DIFF[diff_n()] if level is Mission else DIFF[0]
-var progress := {"tutorial": false, "diff": 0, "accepted": false, "mission1": false, "mission2": false, "mission3": false, "mission4": false, "sel": 0, "breach": "", "deepest": 0, "runs": 0, "intro": false, "econ": true, "cash": 0, "owned": [], "stash": [], "sold": 0, "up": {"health": 0, "regen": 0, "carry": 0, "revive": 0, "loot": 0}}
+var progress := {"tutorial": false, "drill": false, "diff": 0, "accepted": false, "mission1": false, "mission2": false, "mission3": false, "mission4": false, "pruitt": "", "sel": 0, "breach": "", "deepest": 0, "runs": 0, "intro": false, "econ": true, "cash": 0, "owned": [], "stash": [], "sold": 0, "up": {"health": 0, "regen": 0, "carry": 0, "revive": 0, "loot": 0}}
 var settings := {"sens": 1.0, "fov": 78.0, "master": .9, "sfx": 1.0, "music": .8, "gfx": 2, "scale": 1.0, "fullscreen": true, "vsync": true, "invert": false, "subs": true, "bright": 1.0}
 var player: Node = null
 var level: Node = null
@@ -136,6 +143,7 @@ func legal(l: Dictionary) -> Dictionary:
 		for s in l.att[w]: if not own_att(w, l.att[w][s]): l.att[w][s] = "none"
 	if int(l.armour) == 2 and not own("plates"): l.armour = 1
 	if not own("axe"): l.axe = false
+	if l.get("side", "pistol") not in SIDES or not own(l.get("side", "pistol")): l.side = "pistol"
 	for g in ["frag", "mine"]: if not own(g): l.gear[g] = 0
 	return l
 ## A save from before money existed: keep what is in the locker, and be paid for the work already done.
@@ -147,13 +155,13 @@ func _back_pay() -> void:
 	for q in MISSIONS: if progress[q.id]: progress.cash += 700
 
 func weight(l: Dictionary = loadout) -> float:
-	var w: float = 6.0 + WEAPONS[l.primary].kg + WEAPONS.pistol.kg + ARMOUR[int(l.armour)][1]
+	var w: float = 6.0 + WEAPONS[l.primary].kg + WEAPONS[l.get("side", "pistol")].kg + ARMOUR[int(l.armour)][1]
 	for g in l.gear:
 		if not fits(g, l.primary): continue
 		w += GEAR[g][1] * l.gear[g]
 	for t in TOGGLES: w += TOGGLES[t][1] if l[t] else 0.0
-	for wp in [l.primary, "pistol"]:
-		for s in l.att[wp]:
+	for wp in [l.primary, l.get("side", "pistol")]:
+		for s in l.att.get(wp, {}):
 			for o in ATTACH[s]:
 				if o[0] == l.att[wp][s]: w += o[2]
 	return w
@@ -170,6 +178,8 @@ func load_save() -> void:
 	progress.stash = progress.stash.filter(func(q): return q is Array and q.size() == 2 and Salvage.KINDS.has(q[0])).map(func(q): return [q[0], int(q[1])])
 	if old: _back_pay()
 	legal(loadout)
+	# a save can still point at a finished mission: open the briefing on the next one instead
+	if progress[MISSIONS[progress.sel].id] and not progress[MISSIONS[next()].id]: progress.sel = next(); progress.accepted = false
 	if weight() > cap(): loadout.gear = legal(DEFAULT.duplicate(true)).gear # a locker from an older version: back to the standard pouch
 	if weight() > cap(): loadout.armour = 1
 

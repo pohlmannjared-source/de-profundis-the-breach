@@ -31,10 +31,10 @@ func play() -> void:
 	_front([["SOLO", func(): G.main.go("hub")], ["MULTIPLAYER", func(): coop()], ["BACK", title]], title)
 func _front(items: Array, back: Callable) -> void:
 	clear(); remove_meta("coop") if has_meta("coop") else null; set_meta("esc", back); var g := TextureRect.new(); var gt := GradientTexture2D.new(); var gr := Gradient.new(); gr.set_color(0, Color(0, 0, 0, .88)); gr.set_color(1, Color(0, 0, 0, 0)); gt.gradient = gr; g.texture = gt; g.set_anchors_preset(Control.PRESET_LEFT_WIDE); g.offset_right = 900; g.stretch_mode = TextureRect.STRETCH_SCALE; g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; root.add_child(g)
-	var v := column(110, 190, 380); UI.label(v, "DE PROFUNDIS", 104, Color(.93, .93, .89), true).add_theme_constant_override("line_spacing", -20); UI.label(v, "THE BREACH", 38, UI.LINE, true); UI.label(v, "The farther down you go, the more the radio screams.", 23, Color(UI.TXT, .65)); var s := Control.new(); s.custom_minimum_size.y = 50; v.add_child(s)
+	var v := column(110, 190, 380); UI.label(v, "DE PROFUNDIS", 104, Color(.93, .93, .89), true).add_theme_constant_override("line_spacing", -20); UI.label(v, "THE BREACH", 38, UI.LINE, true); UI.label(v, "Ninety metres down, something is pulling.", 23, Color(UI.TXT, .65)); var s := Control.new(); s.custom_minimum_size.y = 50; v.add_child(s)
 	var bx := VBoxContainer.new(); bx.custom_minimum_size.x = 340; bx.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; bx.add_theme_constant_override("separation", 9); v.add_child(bx)
 	for i in items.size(): var bt := UI.button(bx, items[i][0], items[i][1], 340); if i == 0: bt.grab_focus()
-	var l := UI.label(root, "DEMO   0.9.3     HEADPHONES RECOMMENDED", 18, Color(UI.TXT, .5)); l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); l.position = Vector2(112, -60) + Vector2(0, l.get_viewport_rect().size.y)
+	var l := UI.label(root, "BUILD   0.12     HEADPHONES RECOMMENDED", 18, Color(UI.TXT, .5)); l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); l.position = Vector2(112, -60) + Vector2(0, l.get_viewport_rect().size.y)
 
 # ------------------------------------------------------------------ co-op
 func coop(why := "") -> void:
@@ -47,7 +47,7 @@ func coop(why := "") -> void:
 	le.text_submitted.connect(go); UI.button(a, "JOIN", go, 200); UI.label(a, "GAMES FOUND NEARBY", 20, Color(UI.TXT, .6), true)
 	if Net.found.is_empty(): UI.label(a, "None yet. This list is a convenience:\ntyping the address always works.", 19, Color(UI.TXT, .5))
 	for ip in Net.found: var f: Dictionary = Net.found[ip]; UI.button(a, "%s    %d of 4    %s" % [f.name, f.n, ip], func(): var e := Net.join(ip); if e != "": coop(e) else: _joining(ip), 400)
-	UI.label(b, "HOST A GAME", 26, Color.WHITE, true); UI.label(b, "You go to the operations centre. Up to three friends\njoin you there, and you choose the mission.\nIf Windows asks, allow the game on public AND private\nnetworks: Windows treats Hamachi as public.", 20, Color(UI.TXT, .7)); UI.button(b, "HOST", func():
+	UI.label(b, "HOST A GAME", 26, Color.WHITE, true); UI.label(b, "You go to the army camp. Up to three friends\njoin you there, and you choose the mission.\nIf Windows asks, allow the game on public AND private\nnetworks: Windows treats Hamachi as public.", 20, Color(UI.TXT, .7)); UI.button(b, "HOST", func():
 		var e := Net.host_game()
 		if e != "": coop(e)
 		else: Net.look(false); G.main.go("hub")
@@ -65,7 +65,7 @@ func _lobby_again() -> void:
 func pause() -> void:
 	if Net.on:
 		clear(); dim(.55); set_meta("esc", func(): G.main.unpause()); var c := column(110, 200, 420); UI.label(c, "STILL LIVE", 64, Color(.93, .93, .89), true); UI.label(c, "The world does not stop in co-op.", 22, Color(UI.TXT, .7)); UI.button(c, "RESUME", func(): G.main.unpause()).grab_focus(); UI.button(c, "CONTROLS", func(): controls(pause)); UI.button(c, "SETTINGS", func(): options(pause))
-		if Net.host and G.main.where != "hub": UI.button(c, "RESTART SQUAD FROM CHECKPOINT", func(): G.main.unpause(); G.level.retry()); UI.button(c, "TAKE THE SQUAD BACK TO OPERATIONS", func(): G.main.unpause(); Net.begin("hub", 0))
+		if Net.host and G.main.where != "hub": UI.button(c, "RESTART SQUAD FROM CHECKPOINT", func(): G.main.unpause(); G.level.retry()); UI.button(c, "TAKE THE SQUAD BACK TO CAMP", func(): G.main.unpause(); Net.begin("hub", 0))
 		elif Net.host:
 			UI.label(c, "FRIENDS JOIN AT", 22, UI.LINE, true)
 			for ad in Net.addresses(): UI.button(c, "%s    %s    COPY" % [ad[0], ad[1]], func(): DisplayServer.clipboard_set(ad[0]); G.player.hud.toast("COPIED"))
@@ -73,7 +73,7 @@ func pause() -> void:
 		UI.button(c, "LEAVE SQUAD", func(): Net.leave(); G.main.unpause(); G.main.go("title")); return
 	clear(); dim(.72); set_meta("esc", func(): G.main.unpause()); var v := column(110, 200, 360); UI.label(v, "HOLDING", 64, Color(.93, .93, .89), true); UI.button(v, "RESUME", func(): G.main.unpause()).grab_focus()
 	UI.button(v, "CONTROLS", func(): controls(pause)); UI.button(v, "SETTINGS", func(): options(pause))
-	if G.main.where != "hub": UI.button(v, "RESTART FROM CHECKPOINT", func(): G.main.unpause(); G.level.retry()); UI.button(v, "ABORT TO OPERATIONS", func(): G.main.unpause(); G.main.go("hub"))
+	if G.main.where != "hub": UI.button(v, "RESTART FROM CHECKPOINT", func(): G.main.unpause(); G.level.retry()); UI.button(v, "ABORT TO CAMP", func(): G.main.unpause(); G.main.go("hub"))
 	UI.button(v, "QUIT TO TITLE", func(): G.save(); G.main.unpause(); G.main.go("title"))
 
 func controls(back: Callable) -> void:
@@ -102,14 +102,25 @@ func document(head: String, body: String) -> void:
 ## Pass a mission to `only` to read that one without choosing: what the host's squad sees.
 func briefing(accept: Callable, sel := -1, only := -1) -> void:
 	clear(); dim(.75); set_meta("esc", shut); var v := panel(1080, 640); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 40); v.add_child(h); var l := VBoxContainer.new(); l.custom_minimum_size.x = 610; l.add_theme_constant_override("separation", 10); h.add_child(l); var sec := ShaftMap.new(); sec.custom_minimum_size = Vector2(380, 560); h.add_child(sec)
-	var i: int = clampi(only if only >= 0 else sel if sel >= 0 else int(G.progress.sel) if G.progress.accepted else 0, 0, G.MISSIONS.size() - 1); var q: Dictionary = G.MISSIONS[i]; sec.level = q.level; sec.choose = only < 0; sec.picked.connect(func(k): briefing(accept, k))
+	if sel == G.DRILL and only < 0: sec.level = 0; sec.picked.connect(func(k): briefing(accept, k)); _drill_page(l, v); return
+	var i: int = clampi(only if only >= 0 else sel if sel >= 0 else int(G.progress.sel) if G.progress.accepted else G.next(), 0, G.MISSIONS.size() - 1); var q: Dictionary = G.MISSIONS[i]; sec.level = q.level; sec.choose = only < 0; sec.picked.connect(func(k): briefing(accept, k))
 	UI.label(l, "MISSION %d      LEVEL %d%s" % [i + 1, q.level, "      COMPLETED" if G.progress[q.id] else ""], 24, Color(UI.TXT, .6), true)
 	UI.label(l, q.title, 60, UI.LINE, true); UI.rich(l, q.text, 24); var ob := ""
 	for k in q.tasks.size(): ob += "\n%d.  %s" % [k + 1, q.tasks[k]]
-	UI.rich(l, "[color=#ffb84d]OBJECTIVES[/color]" + ob, 23); UI.rich(l, "[color=#ff6a4d]HAZARDS[/color]\n" + q.haz, 23); UI.rich(l, "[color=#9fd8a0]SALVAGE[/color]   Okafor pays %s for anything you carry out." % ["fair money", "well", "very well", "best of all"][mini(i, 3)], 23)
+	UI.rich(l, "[color=#ffb84d]OBJECTIVES[/color]" + ob, 23); UI.rich(l, "[color=#ff6a4d]HAZARDS[/color]\n" + q.haz, 23); UI.rich(l, "[color=#9fd8a0]PAY[/color]   $%d on return. The quartermaster takes it back off you." % (750 if q.id == "mission2" else 600), 23)
 	_difficulty(l, only < 0 and not Net.client(), 610)
 	var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 12); v.add_child(b); if only >= 0: UI.button(b, "CLOSE", shut, 200).grab_focus(); return
 	UI.button(b, "ACCEPT MISSION" if not G.progress.accepted or G.progress.sel != i else "UNDERSTOOD", func(): G.progress.sel = i; shut(); accept.call(), 230).grab_focus(); UI.button(b, "NOT YET", shut, 150)
+
+func _drill_page(l: Control, v: Control) -> void:
+	UI.label(l, "SURFACE CAMP      11 MINUTES%s" % ("      COMPLETED" if G.progress.drill else ""), 24, Color(UI.TXT, .6), true)
+	UI.label(l, "BASIC TRAINING", 60, UI.LINE, true); UI.rich(l, "Before this you were a prisoner, not a soldier. The army's answer is one short drill in the camp yard.\n\n[b]Learn to move, shoot and patch yourself up.[/b] The course assumes the enemy is a man.", 24)
+	UI.rich(l, "[color=#ffb84d]DRILL[/color]\n1.  Move, crouch and climb\n2.  Torch, carbine and reload\n3.  Wrench and noisemaker\n4.  First aid", 23)
+	UI.rich(l, "[color=#ff6a4d]HAZARDS[/color]\nNone listed.", 23)
+	var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 12); v.add_child(b)
+	var go_ := UI.button(b, "START TRAINING", func(): shut(); G.main.go("drill"), 230); UI.button(b, "NOT YET", shut, 150)
+	if Net.on: go_.disabled = true; UI.label(b, "Solo only. Leave the squad to train.", 20, Color(UI.TXT, .6))
+	else: go_.grab_focus()
 
 ## Four buttons and a line saying what the chosen one means. Whoever cannot choose just reads it.
 func _difficulty(l: Control, can: bool, wide: int) -> void:
@@ -126,12 +137,12 @@ func choice(head: String, body: String, a: String, ca: Callable, b_: String, cb:
 
 func dead(why: String) -> void:
 	clear(); dim(.0); set_meta("esc", func(): pass); var v := column(110, 300, 420); UI.label(v, "SIGNAL LOST", 84, Color(.8, .12, .08), true); UI.label(v, why, 25, Color(UI.TXT, .75)); if Net.client(): UI.label(v, "%s can restart from the checkpoint." % Net.roster.get(1, {}).get("name", "The host"), 25, UI.LINE); UI.button(v, "LEAVE SQUAD", func(): Net.leave(); G.main.go("title")); return
-	UI.button(v, "TRY AGAIN FROM CHECKPOINT", func(): shut(); G.level.retry()).grab_focus(); if Net.on: UI.button(v, "BACK TO OPERATIONS", func(): shut(); Net.begin("hub", 0)); return
-	UI.button(v, "RETURN TO OPERATIONS", func(): shut(); G.main.go("hub"))
+	UI.button(v, "TRY AGAIN FROM CHECKPOINT", func(): shut(); G.level.retry()).grab_focus(); if Net.on: UI.button(v, "BACK TO CAMP", func(): shut(); Net.begin("hub", 0)); return
+	UI.button(v, "RETURN TO CAMP", func(): shut(); G.main.go("hub"))
 
 func debrief(head: String, body: String, s: Dictionary, next: Callable) -> void:
 	clear(); dim(.88); set_meta("esc", func(): pass); var v := panel(860, 480); UI.label(v, head, 58, UI.LINE, true); var r := UI.rich(v, body, 25); r.custom_minimum_size.x = 800; var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 40); g.add_theme_constant_override("v_separation", 8); v.add_child(g); var acc := 0 if s.shots == 0 else int(100.0 * s.hits / s.shots)
 	for q in [["Time below", "%d:%02d" % [int(s.time) / 60, int(s.time) % 60]], ["Creatures killed", str(s.kills)], ["Shots fired", str(s.shots)], ["Accuracy", "%d%%" % acc], ["Damage taken", str(int(s.dmg))], ["Rating", _rate(s)], ["Difficulty", G.DIFF[G.diff_n()].name]]: UI.label(g, q[0], 23, Color(UI.TXT, .65)); UI.label(g, q[1], 27, Color.WHITE, true)
-	UI.button(v, "RETURN TO OPERATIONS", func(): shut(); next.call(), 300).grab_focus()
+	UI.button(v, "RETURN TO CAMP", func(): shut(); next.call(), 300).grab_focus()
 
 func _rate(s: Dictionary) -> String: return "GHOST" if s.kills == 0 else "CLEAN" if s.dmg < 40 else "SCARRED" if s.dmg < 160 else "BARELY"

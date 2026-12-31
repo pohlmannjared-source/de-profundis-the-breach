@@ -3,13 +3,15 @@ extends CharacterBody3D
 ## Blind hunter. It knows only what it hears: every sound in the level arrives through G.noise.
 
 enum {DORMANT, WANDER, LISTEN, HUNT, ATTACK, STAGGER, DEAD, SCRIPT, CLIMB, FLANK, AMBUSH}
-enum {ADULT, RUNT, MATRIARCH}
+enum {ADULT, RUNT, MATRIARCH, INFECTED, LONGMAN}
 ## Three of a kind. Runts are the young: quick, frail, never alone. The matriarch is slow, enormous and hears everything.
 const KINDS := [
 	{"hp": 187.5, "size": 1.0, "run": 4.7, "dmg": [22, 29], "reach": 2.0, "hear": 1.0, "pitch": 1.0, "swing": .8, "stun": 1.0, "rest": [.5, .9]},
 	{"hp": 57.0, "size": .58, "run": 5.7, "dmg": [7, 11], "reach": 1.35, "hear": .85, "pitch": 1.55, "swing": .55, "stun": 1.6, "rest": [.7, 1.5]},
-	{"hp": 930.0, "size": 1.52, "run": 3.9, "dmg": [44, 58], "reach": 2.8, "hear": 1.35, "pitch": .80, "swing": 1.05, "stun": .25, "rest": [.8, 1.2]}]
+	{"hp": 930.0, "size": 1.52, "run": 3.9, "dmg": [44, 58], "reach": 2.8, "hear": 1.35, "pitch": .80, "swing": 1.05, "stun": .25, "rest": [.8, 1.2]},
+	{"hp": 158.0, "size": 1.0, "run": 4.15, "dmg": [17, 23], "reach": 1.75, "hear": .5, "pitch": 1.0, "swing": .86, "stun": 1.25, "rest": [.55, 1.0]}] # somebody infected: see infected.gd
 var kind := ADULT
+var vx := "cr_"           ## whose voice: prefix of its sounds
 var K: Dictionary = KINDS[0]
 var lod := 0
 var st := WANDER
@@ -68,8 +70,10 @@ static func hush(p: Vector3, r: float) -> float: ## what a noise is still worth 
 	return r
 static var deaf := false   ## the ground is moving: none of them can hear or bear to walk
 
+static func make(k: int) -> Creature:
+	var c: Creature = LongMan.new() if k == LONGMAN else Infected.new() if k == INFECTED else Creature.new(); c.kind = k; return c
 static func spawn(pos: Vector3, state := WANDER, face := 0.0, k := ADULT) -> Creature:
-	var c := Creature.new(); c.kind = k; c.position = pos; c.st = state; c.rotation.y = face; G.level.add_child(c); return c
+	var c := make(k); c.position = pos; c.st = state; c.rotation.y = face; G.level.add_child(c); return c
 
 func _ready() -> void:
 	K = KINDS[kind]; var z: float = K.size; var D := G.dif(); hp = K.hp * D.hp; speed_run = K.run * D.run; hearing = K.hear * D.hear
@@ -103,7 +107,7 @@ func _hear(pos: Vector3, r: float, src: Node) -> void:
 	if drowsy and st == DORMANT:
 		if r < 34.0:
 			stir += (.22 + .8 * clampf(1.0 - d / rr, 0, 1)) * (1.4 if r > 14.0 else 1.0); looked = 0
-			if stir < 1.0: Snd.at("cr_sniff", rig.mouth(), -6, K.pitch, 16, 2.5); after = pos; return
+			if stir < 1.0: Snd.at(vx + "sniff", rig.mouth(), -6, K.pitch, 16, 2.5); after = pos; return
 		_wake()
 	if src is Player or src is Squadmate: Pack.note(pos)
 	if st == FLANK or st == AMBUSH: # keeps still for anything that is not close enough to jump on
@@ -113,10 +117,10 @@ func _hear(pos: Vector3, r: float, src: Node) -> void:
 	if st == STAGGER or st == ATTACK: return
 	if near > .22 or r > 20 or st == HUNT:
 		if st != HUNT: Pack.rally.call_deferred(self, pos)
-		if st != HUNT: Snd.at("cr_scream" + str(randi() % 2), global_position, 0, K.pitch * randf_range(.9, 1.08), 70, 8); voice_t = 3.0
+		if st != HUNT: Snd.at(vx + "scream" + str(randi() % 2), global_position, 0, K.pitch * randf_range(.9, 1.08), 70, 8); voice_t = 3.0
 		st = HUNT; timer = 0.0
 	else:
-		if st != LISTEN: Snd.at("cr_click" + str(randi() % 3), global_position, -2, K.pitch, 40, 5)
+		if st != LISTEN: Snd.at(vx + "click" + str(randi() % 3), global_position, -2, K.pitch, 40, 5)
 		st = LISTEN; timer = randf_range(4, 6)
 
 func _wake() -> void: ## and the ones beside it stir
@@ -124,18 +128,22 @@ func _wake() -> void: ## and the ones beside it stir
 	for c in get_tree().get_nodes_in_group("creature"): if c != self and c.drowsy and c.global_position.distance_to(global_position) < 4.5: c.stir = minf(.95, c.stir + .3)
 
 func _spring(pos: Vector3) -> void:
-	st = HUNT; target = pos; heard_t = 0.0; timer = 0.0; Snd.at("cr_scream" + str(randi() % 2), global_position, 1, K.pitch * randf_range(.95, 1.1), 70, 8); voice_t = 3.0; Pack.spring(self, pos)
+	st = HUNT; target = pos; heard_t = 0.0; timer = 0.0; Snd.at(vx + "scream" + str(randi() % 2), global_position, 1, K.pitch * randf_range(.95, 1.1), 70, 8); voice_t = 3.0; Pack.spring(self, pos)
 ## Talking to the others: quick clicks, loud enough for you as well.
 func say(n: int, delay: float) -> void:
 	if delay > 0.0: await get_tree().create_timer(delay, false).timeout
 	for i in n:
 		if not is_inside_tree() or not alive: return
-		Snd.at("cr_click" + str(i % 3), rig.mouth(), 3 if n == 3 else 1, K.pitch * (1.18 if n == 3 else .92), 55, 7); rig.look.x = (.5 if i % 2 == 0 else -.5); await get_tree().create_timer(.17 if n == 3 else .26, false).timeout
+		Snd.at(vx + "click" + str(i % 3), rig.mouth(), 3 if n == 3 else 1, K.pitch * (1.18 if n == 3 else .92), 55, 7); rig.look.x = (.5 if i % 2 == 0 else -.5); await get_tree().create_timer(.17 if n == 3 else .26, false).timeout
 
 ## Client side: a snapshot from the host.
 func feed(a: PackedFloat32Array, seq: int) -> void:
 	seen = seq; net = a; net_p = Vector3(a[1], a[2], a[3]); net_r = Vector3(a[4], a[5], a[6])
-	if a[7] > .5 and alive: alive = false; rig.jaw = .95; collision_layer = 0; remove_from_group("creature"); for x in get_children(): if x is Area3D: x.collision_layer = 0
+	if a[7] > .5 and alive: alive = false; _fell(); rig.jaw = .95; collision_layer = 0; remove_from_group("creature"); for x in get_children(): if x is Area3D: x.collision_layer = 0
+
+func code() -> float: return float(kind) ## what the network needs to draw it: kind, and for some what they look like
+func uncode(_v: int) -> void: pass
+func _fell() -> void: pass
 
 func _puppet(dt: float) -> void:
 	if net.is_empty(): return
@@ -176,7 +184,7 @@ func _physics_process(dt: float) -> void:
 		stir = maxf(0.0, stir - dt * .10); rig.crouch = move_toward(rig.crouch, 2.15 - stir * 1.1, dt * 1.6); rig.jaw = .08 + stir * .3; rig.look.x = lerpf(rig.look.x, sin(rig.t * 1.4) * stir * .8, dt * 3.0); rig.speed = 0.0; up_t += dt
 		if up_t < 1.2: velocity = Vector3(0, velocity.y - 12 * dt, 0); move_and_slide()
 		var o: Node3D = Net.prey(self)
-		if o and o.hp > 0 and Vector2(o.global_position.x - global_position.x, o.global_position.z - global_position.z).length() < .34 + .40 * float(K.size) and absf(o.global_position.y - global_position.y) < 1.2: stir += dt * 1.1; if stir >= 1.0: _wake(); st = LISTEN; target = o.global_position; timer = 4.0; Snd.at("cr_growl0", rig.mouth(), 0, K.pitch, 30, 5)
+		if o and o.hp > 0 and Vector2(o.global_position.x - global_position.x, o.global_position.z - global_position.z).length() < .34 + .40 * float(K.size) and absf(o.global_position.y - global_position.y) < 1.2: stir += dt * 1.1; if stir >= 1.0: _wake(); st = LISTEN; target = o.global_position; timer = 4.0; Snd.at(vx + "growl0", rig.mouth(), 0, K.pitch, 30, 5)
 		return
 	if sleeper and not drowsy: # wanders about for a bit, then lies down again
 		up_t = up_t + dt if st == WANDER else 0.0
@@ -184,7 +192,7 @@ func _physics_process(dt: float) -> void:
 	heard_t += dt; timer -= dt; cd -= dt; voice_t -= dt; rig.flinch = move_toward(rig.flinch, 0, dt * 2.5); var p: Node3D = Net.prey(self); var pd := 99.0
 	if p: pd = Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length() + absf(p.global_position.y - global_position.y - lift) * .8
 	if deaf and st in [WANDER, LISTEN, HUNT, FLANK, AMBUSH]: rig.crouch = move_toward(rig.crouch, .8, dt * 2.0); rig.look.x = sin(rig.t * 9.0) * .12; heard_t -= dt; timer += dt; _move(global_position, 0.0, dt); return
-	if voice_t <= 0: voice_t = randf_range(3.5, 9.0) if st != HUNT else randf_range(1.5, 3.2); if st not in [DORMANT, FLANK, AMBUSH]: Snd.at("cr_growl" + str(randi() % 2) if st == HUNT else "cr_click" + str(randi() % 3), rig.mouth(), -2 if kind != RUNT else -8, K.pitch * randf_range(.88, 1.12), 45, 5)
+	if voice_t <= 0: voice_t = randf_range(3.5, 9.0) if st != HUNT else randf_range(1.5, 3.2); if st not in [DORMANT, FLANK, AMBUSH]: Snd.at(vx + "growl" + str(randi() % 2) if st == HUNT else vx + "click" + str(randi() % 3), rig.mouth(), -2 if kind != RUNT else -8, K.pitch * randf_range(.88, 1.12), 45, 5)
 	var want := 0.0; var dest := global_position; rig.alert = move_toward(rig.alert, 1.0 if st in [HUNT, ATTACK] else (.45 if st in [LISTEN, FLANK, AMBUSH] else 0.0), dt * 2.0); rig.crouch = move_toward(rig.crouch, 1.0 if st == DORMANT else .85 if st == AMBUSH else .45 if st == FLANK else 0.0, dt * 1.2)
 	match st:
 		DORMANT: rig.jaw = .1
@@ -192,7 +200,7 @@ func _physics_process(dt: float) -> void:
 			rig.jaw = .3; if timer <= 0: timer = randf_range(4, 9); target = home + Vector3(randf_range(-roam, roam), 0, randf_range(-roam, roam))
 			dest = target; want = .9
 		LISTEN:
-			rig.jaw = .45; dest = target; want = 1.5; if _close(target, 1.2): want = 0.0; rig.look.x = sin(rig.t * 1.1) * .7; if fmod(timer, 2.6) < dt: Snd.at("cr_sniff", rig.mouth(), -4, 1, 14, 2.5)
+			rig.jaw = .45; dest = target; want = 1.5; if _close(target, 1.2): want = 0.0; rig.look.x = sin(rig.t * 1.1) * .7; if fmod(timer, 2.6) < dt: Snd.at(vx + "sniff", rig.mouth(), -4, 1, 14, 2.5)
 			if timer <= 0:
 				if looked < 2 and not glass and p and pd < 32.0: looked += 1; target = Pack.search(self); timer = randf_range(5, 7) # not here: try round the corner
 				else: st = WANDER; home = global_position; timer = 2.0
@@ -201,7 +209,7 @@ func _physics_process(dt: float) -> void:
 			if _close(target, 1.0) or timer <= 0: st = AMBUSH; timer = randf_range(16, 26); tick_t = randf_range(1.5, 3.0)
 		AMBUSH: # and wait
 			rig.jaw = .15; _face(after, dt * 2.5); rig.look.x = sin(rig.t * .8) * .35; tick_t -= dt
-			if tick_t <= 0.0: tick_t = randf_range(4.5, 7.0); Snd.at("cr_click1", rig.mouth(), -7, K.pitch * .8, 20, 2.5); Snd.at.call_deferred("cr_click2", rig.mouth(), -9, K.pitch * .8, 20, 2.5)
+			if tick_t <= 0.0: tick_t = randf_range(4.5, 7.0); Snd.at(vx + "click1", rig.mouth(), -7, K.pitch * .8, 20, 2.5); Snd.at.call_deferred(vx + "click2", rig.mouth(), -9, K.pitch * .8, 20, 2.5)
 			if p and pd < 4.6 and _clear(p) and (p.still_t < .5 or pd < 2.2): _spring(p.global_position)
 			elif timer <= 0: st = LISTEN; target = after; timer = randf_range(4, 6); looked = 0
 		HUNT:
@@ -220,7 +228,7 @@ func _physics_process(dt: float) -> void:
 	# close enough to smell you, or to feel you breathe
 	if p and p.hp > 0 and not glass and st not in [DORMANT, STAGGER, ATTACK, SCRIPT]:
 		var reach: float = (.95 if p.still_t > .4 and p.stress < .75 else 1.45) * lerpf(1.0, K.size, .6); smell = move_toward(smell, 1.0 if pd < reach + .5 else 0.0, dt * (.9 if p.still_t > .4 else 3.0))
-		if cd <= 0 and ((pd < float(K.reach) - .25 and st == HUNT and (heard_t < 2.0 or smell > .3)) or (pd < reach) or smell >= 1.0) and _clear(p): st = ATTACK; timer = K.swing; hit_done = false; Snd.at("cr_attack", rig.mouth(), 1, K.pitch * randf_range(.9, 1.1), 50, 7)
+		if cd <= 0 and ((pd < float(K.reach) - .25 and st == HUNT and (heard_t < 2.0 or smell > .3)) or (pd < reach) or smell >= 1.0) and _clear(p): st = ATTACK; timer = K.swing; hit_done = false; Snd.at(vx + "attack", rig.mouth(), 1, K.pitch * randf_range(.9, 1.1), 50, 7)
 	_move(dest, want, dt)
 
 func _clear(p: Node3D) -> bool:
@@ -271,7 +279,7 @@ func take(d: float, pos: Vector3, dir: Vector3, hd: bool) -> void:
 	hp -= d * (2.3 if hd else 1.0) / tough; rig.flinch = 1.0; Snd.here("impact_flesh", pos, -2, randf_range(.9, 1.1)); FX.decal(global_position + Vector3(randf_range(-.4, .4), .05, randf_range(-.4, .4)), Vector3.UP, randf_range(.2, .5), Color(.10, .005, .005, .85), 90.0)
 	if hp <= 0: die(dir)
 	else:
-		if randf() < .30: Snd.at("cr_hurt", rig.mouth(), 0, K.pitch * randf_range(.9, 1.15), 50, 6)
+		if randf() < .30: Snd.at(vx + "hurt", rig.mouth(), 0, K.pitch * randf_range(.9, 1.15), 50, 6)
 		if st == CLIMB: hp -= 0
 		elif (d > 50 or hd or kind == RUNT) and stun_cd <= 0.0: stagger(.35, dir); stun_cd = .8 * (Net.size - 1) # several guns must not pin it in place forever
 		elif st != ATTACK and st != STAGGER:
@@ -286,6 +294,18 @@ func chop(pos: Vector3, dir: Vector3) -> void:
 	if st == DORMANT and kind != MATRIARCH: rig.flinch = 1.0; FX.decal(global_position + Vector3.UP * .05, Vector3.UP, .6, Color(.10, .005, .005, .85), 90.0); die(dir, true)
 	else: take(240.0 if st == DORMANT else 100.0, pos, dir, false)
 
+## One of the melee sidearms. Weaker than the pick on something asleep, but it does not need to be asleep.
+func blow(w: String, hv: bool, pos: Vector3, dir: Vector3, part: String) -> void:
+	if puppet:
+		if alive: rig.flinch = 1.0; Net.blow(nid, w, hv, pos, dir, part)
+		return
+	if not alive or glass: return
+	var q: Dictionary = G.WEAPONS[w]; var d: float = float(q.dmg) * (float(q.get("power", 1.7)) if hv else 1.0) * (2.6 if st == DORMANT else 1.0); _cut(q, hv, part)
+	if st == DORMANT and kind != MATRIARCH and d >= hp / tough: die(dir, true); return
+	take(d * (1.0 if part != "head" else .72), pos, dir, part == "head")
+	if alive and float(q.stag) > 0.0: stagger(float(q.stag) * (1.7 if hv else 1.0) * (1.8 if part == "head" else 1.0), dir)
+func _cut(_q: Dictionary, _hv: bool, _part: String) -> void: pass
+
 ## Electricity: everything in reach locks up. The matriarch shakes it off sooner.
 func shock(t: float) -> void:
 	if puppet or not alive or glass or st in [CLIMB, SCRIPT]: return
@@ -297,8 +317,8 @@ func stagger(t: float, dir: Vector3) -> void:
 	timer = maxf(t * K.stun, timer if st == STAGGER else 0.0); st = STAGGER; velocity += Vector3(dir.x, 0, dir.z) * 3.0; rig.strike = 0
 
 func die(_dir := Vector3.ZERO, hush := false) -> void:
-	alive = false; Net.credit(by)
-	rig.strike = 0; rig.jaw = .95; rig.speed = 0; Snd.at("cr_die" if not hush else "cstep0", global_position, 1 if not hush else -10, K.pitch * randf_range(.9, 1.05), 60 if not hush else 12, 7); collision_layer = 0; rotation.x = 0; rotation.z = 0; for a in get_children(): if a is Area3D: a.collision_layer = 0
+	alive = false; _fell(); Net.credit(by)
+	rig.strike = 0; rig.jaw = .95; rig.speed = 0; Snd.at(vx + "die" if not hush else "cstep0", global_position, 1 if not hush else -10, K.pitch * randf_range(.9, 1.05), 60 if not hush else 12, 7); collision_layer = 0; rotation.x = 0; rotation.z = 0; for a in get_children(): if a is Area3D: a.collision_layer = 0
 	remove_from_group("creature"); killed.emit()
 
 ## Goes up a shaft wall towards someone hanging on a rope.
@@ -306,7 +326,7 @@ func _climb(dt: float, p: Node3D) -> void:
 	rig.jaw = .8; rig.alert = 1; var goal: float = p.global_position.y - .6 if p else climb_to; var v := 2.1 if global_position.y < goal else 0.0; global_position.y += v * dt; rig.speed = lerpf(rig.speed, v * 1.2, .1)
 	if p and absf(global_position.y + .8 - p.global_position.y) < 1.1:
 		cd -= 0; rig.strike += dt * 1.3
-		if rig.strike > .45 and not hit_done: hit_done = true; p.hurt(randf_range(14, 19), global_position); Snd.at("cr_attack", global_position, 0)
+		if rig.strike > .45 and not hit_done: hit_done = true; p.hurt(randf_range(14, 19), global_position); Snd.at(vx + "attack", global_position, 0)
 		if rig.strike >= 1.0: rig.strike = 0; hit_done = false; if p.rope.is_empty(): st = HUNT; rotation.x = 0
 	else: rig.strike = 0
 	if p and p.rope.is_empty(): rotation.x = 0; st = HUNT; target = p.global_position; heard_t = 0

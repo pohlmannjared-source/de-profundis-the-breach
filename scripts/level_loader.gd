@@ -6,6 +6,7 @@ const HERO := ["cage", "door", "slidedoor", "walkway", "obswindow", "table", "ca
 var found := {}           ## lockers and bunks, for whoever wants to look inside
 var bodies: Array = []    ## the dead: [model, collider, pose]
 var marks := {}
+var d_marks := {}         ## with which way each one faces
 var tags := {}           ## tag -> Array[Node3D]
 var light_groups := {}   ## group -> Array[Light3D]
 var flickers: Array[Light3D] = []
@@ -20,9 +21,10 @@ func build(level: String, parent: Node3D) -> void:
 	for m in shell.find_children("*", "MeshInstance3D", true, false):
 		m.visibility_range_end = (60.0 if level != "mission4" else 175.0) if String(m.name).begins_with("Cave") else 45.0 if String(m.name).begins_with("Flesh") else 0.0
 		if String(m.name).begins_with("Vents"): m.visibility_range_end = 45.0
+		if String(m.name).begins_with("Canvas"): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # tents glow, and show who is standing inside
 	for b in shell.find_children("*", "StaticBody3D", true, false): b.set_meta("surf", "rock")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/levels/%s.json" % level))
-	for k in d.marks: marks[k] = v3(d.marks[k].p)
+	d_marks = d.marks; for k in d.marks: marks[k] = v3(d.marks[k].p)
 	for p in d.props: _prop(p, parent)
 	for l in d.lights: _light(l, parent)
 	for w in d.waters:

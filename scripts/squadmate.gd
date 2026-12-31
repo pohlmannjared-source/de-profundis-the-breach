@@ -45,7 +45,7 @@ func feed(a: PackedFloat32Array) -> void:
 	here = int(a[13]) == Net.place(); flags = int(a[8]); local = flags & 2048; to = Vector3(a[0], a[1], a[2]); yaw = a[3]; pitch = a[4]; height = a[5]; vel = Vector3(a[6], 0, a[7]); hp = a[10]; stress = a[11]; still_t = a[12]; seen = 0.0
 	rope = {"on": 1} if flags & 64 else {}; carrying = flags & 1024; var was := hp <= 0 and down; var hope := rise; rise = bool(flags & 16384); down = flags & 128; mant = {"on": 1} if flags & 4096 else {}
 	if (down != was or hope and not rise) and Net.host: Net.wipe_check()
-	var w: String = ["pistol", primary() if primary() != "shield" else "pistol", "axe"][clampi(int(a[9]), 0, 2)]
+	var w: String = ["pistol", primary() if primary() != "shield" else "pistol", "axe", "machete", "wrench", "fireaxe", "knife", "bat", "spear", "sledge"][clampi(int(a[9]), 0, 9)]
 	if flags & (64 | 128 | 1024 | 8192): w = "" # hands busy, or nothing drawn
 	if w != wpn: wpn = w; op.arm(w, card.load.att.get(w, {}))
 	if not got: got = true; global_position = goal(); rotation.y = yaw
@@ -62,10 +62,11 @@ func _process(dt: float) -> void:
 	rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-dt * 16.0))
 	var lv := basis.inverse() * vel; op.move = Vector2(-lv.x, -lv.z) if rope.is_empty() else Vector2.ZERO # model space: +x is the operator's left, +y forward
 	op.crouch = move_toward(op.crouch, clampf((1.72 - height) / .70, 0, 1), dt * 6.0); op.pitch = lerp_angle(op.pitch, pitch, minf(1, dt * 14)); op.aim = move_toward(op.aim, 1.0 if flags & 8 else 0.0, dt * 6.0)
+	op.swing = move_toward(op.swing, 1.0 if flags & 32768 else 0.0, dt * (7.0 if flags & 32768 else 4.0))
 	op.rig = "down" if down else "rope" if rope.size() > 0 else "carry" if carrying else ""
 	torch.visible = flags & 1 and not down; torch.rotation.x = op.pitch; torch.position.y = height - .27; flash.light_energy = move_toward(flash.light_energy, 0, dt * 70)
 	if shield:
-		shield.visible = wpn != "axe" and not flags & (64 | 128 | 1024 | 256 | 8192); var k := 1.0 if flags & 32 else 0.0; shield.position = shield.position.lerp(Vector3(-.26, height - 1.52, -.36).lerp(Vector3(-.06, height - 1.36, -.52), k), minf(1, dt * 10)); shield.rotation.y = lerpf(shield.rotation.y, .35 * (1.0 - k), minf(1, dt * 10))
+		shield.visible = wpn not in G.TWO_HANDED and not flags & (64 | 128 | 1024 | 256 | 8192); var k := 1.0 if flags & 32 else 0.0; shield.position = shield.position.lerp(Vector3(-.26, height - 1.52, -.36).lerp(Vector3(-.06, height - 1.36, -.52), k), minf(1, dt * 10)); shield.rotation.y = lerpf(shield.rotation.y, .35 * (1.0 - k), minf(1, dt * 10))
 	visible = here and not flags & 256
 	help.enabled = down and not flags & 256; if op.tag: op.tag.text = "%s  %s" % [card.name, "DOWN" if down else "%02d" % op.look.number]; op.tag.position.y = (height + .38 if not down else .9); op.tag.visible = global_position.distance_to(G.player.global_position) < 26.0
 	var sp := vel.length()

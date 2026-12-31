@@ -76,7 +76,7 @@ func _place_pick(j: String) -> void: pick[j].enabled = who[j] == 0; pick[j].glob
 
 func _load(j: String, w: int, t: Transform3D) -> void:
 	var n := tag(j); who[j] = w
-	if w == Net.me(): player.carrying = n; player.select(player.slots.find("pistol")); Snd.play("pickup", 0, .6)
+	if w == Net.me(): player.carrying = n; player.select(player.slots.find(player.side)); Snd.play("pickup", 0, .6)
 	else:
 		if player.carrying == n: player.carrying = null; player.select(0)
 		n.scale = Vector3.ONE

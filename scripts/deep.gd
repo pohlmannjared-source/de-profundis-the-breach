@@ -9,7 +9,18 @@ var cd_name := "HOIST ARRIVING"
 var queen_t := 6.0
 
 func m0(n: String) -> Vector3: return peek(LV, n)
-func events() -> Array: return super() + ["_card", "_kit_note"]
+func events() -> Array: return super() + ["_card", "_kit_note", "_board", "_seen_off"]
+func requests() -> Array: return super() + ["_ask_board"]
+var boards := {}          ## tag -> Boards
+func _board(t: String, n: int) -> void: if boards.has(t): boards[t].put(n)
+func _ask_board(t: String, d: float) -> void: if boards.has(t): boards[t].strike(clampf(d, 0.0, 3.0))
+
+## Host: one of the infected. o: look, armed, feign, lost, work, beat (marks), lines, face, roam
+func staff(p: Vector3, o := {}) -> Infected:
+	var c: Infected = Creature.make(Creature.INFECTED); c.look = o.get("look", -1); c.armed = o.get("armed", false); c.feign = o.get("feign", false); c.lost = o.get("lost", false); c.lines = o.get("lines", []); c.roam = o.get("roam", 3.5); c.position = p + Vector3.UP * .06; c.rotation.y = o.get("face", randf() * TAU); c.st = Creature.WANDER
+	for k in o.get("beat", []): c.beat.append(m(k))
+	add_child(c); if o.get("work", false): c.beat = [p]; c.pause = 1e9; c.ir.mode = "work"
+	return c
 func on_shot(_p: Vector3) -> void: pass
 func on_fire(_p: Vector3) -> void: pass
 func lost_mate(_id: int) -> void: pass
@@ -24,6 +35,7 @@ func _begin(lv: String, c: int, at: String, to: Vector3) -> void:
 	if k.has("inv"):
 		player.inv = k.inv.duplicate(); player.battery = maxf(k.battery, 45); player.mask_air = maxf(k.mask, 40); player.stats = k.stats.duplicate(); if player.inv.medkit < 1: player.inv.medkit = 1
 		if k.has("pack"): player.pack = k.pack; carry.erase("pack"); player.heft() # once: after that it is in your hands
+		if k.get("side", player.side) != player.side: player.take_side(k.side)
 		for w in k.ammo: if player.ammo.has(w): player.ammo[w] = k.ammo[w]
 	var nav := NavigationRegion3D.new(); nav.navigation_mesh = load("res://assets/levels/%s_nav.res" % lv); add_child(nav)
 	player.used.connect(func(w): used[w] = used.get(w, 0) + 1); Snd.bed("amb", "amb_deep", -8); hoist = Hoist.wrap(tag("cage_m"))

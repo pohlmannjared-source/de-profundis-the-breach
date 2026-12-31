@@ -22,6 +22,7 @@ var move := Vector2.ZERO  ## metres per second, x to the operator's left, y forw
 var crouch := 0.0
 var pitch := 0.0          ## where they look, up is positive
 var aim := 0.0
+var swing := 0.0          ## 0..1 through a blow
 var rig := ""             ## "", rope, carry, down
 var phase := 0.0
 
@@ -30,7 +31,7 @@ const DIR := "res://assets/operator/"
 const FIXED := {"op_head": "head", "op_collar": "chest", "op_belt": "pelvis", "op_handL": "handL", "op_handR": "handR", "op_bootL": "footL", "op_bootR": "footR", "op_kneeL": "shinL", "op_kneeR": "shinR", "op_thighL": "thighL", "op_thighR": "thighR", "op_bandL": "uarmL", "op_bandR": "uarmR", "op_elbowL": "farmL", "op_elbowR": "farmR"}
 const EASE := {"op_band": 1.07, "op_thigh": 1.035, "op_elbow": 1.07, "op_knee": 1.05}
 ## How a weapon is carried: where its origin sits, where it points, how far the body turns behind it.
-const CARRY := {"shotgun": [Vector3(-.030, 1.235, .345), Vector3(.66, -.40, .64), -.45], "carbine": [Vector3(-.030, 1.245, .335), Vector3(.66, -.40, .64), -.45], "smg": [Vector3(-.030, 1.235, .345), Vector3(.60, -.38, .70), -.40], "marksman": [Vector3(-.030, 1.245, .325), Vector3(.66, -.42, .62), -.45], "lmg": [Vector3(-.045, 1.140, .330), Vector3(.62, -.30, .72), -.45], "axe": [Vector3(.02, 1.080, .300), Vector3(.62, .62, .30), -.25], "pistol": [Vector3(.0, 1.165, .400), Vector3(.05, -.50, 1), -.10]}
+const CARRY := {"shotgun": [Vector3(-.030, 1.235, .345), Vector3(.66, -.40, .64), -.45], "carbine": [Vector3(-.030, 1.245, .335), Vector3(.66, -.40, .64), -.45], "smg": [Vector3(-.030, 1.235, .345), Vector3(.60, -.38, .70), -.40], "marksman": [Vector3(-.030, 1.245, .325), Vector3(.66, -.42, .62), -.45], "lmg": [Vector3(-.045, 1.140, .330), Vector3(.62, -.30, .72), -.45], "axe": [Vector3(.02, 1.080, .300), Vector3(.62, .62, .30), -.25], "fireaxe": [Vector3(.02, 1.080, .300), Vector3(.62, .62, .30), -.25], "machete": [Vector3(-.26, 1.10, .30), Vector3(.12, .70, .70), -.10], "wrench": [Vector3(-.26, 1.10, .30), Vector3(.12, .70, .70), -.10], "knife": [Vector3(-.26, 1.10, .30), Vector3(.12, .70, .70), -.10], "bat": [Vector3(.02, 1.080, .300), Vector3(.62, .62, .30), -.25], "spear": [Vector3(.02, 1.080, .300), Vector3(.30, .90, .20), -.25], "sledge": [Vector3(.02, 1.080, .300), Vector3(.62, .62, .30), -.25], "pistol": [Vector3(.0, 1.165, .400), Vector3(.05, -.50, 1), -.10]}
 const LIMB := {"aL": ["uarmL", "farmL", "handL"], "aR": ["uarmR", "farmR", "handR"], "lL": ["thighL", "shinL", "footL"], "lR": ["thighR", "shinR", "footR"]}
 ## Joint targets in model space: x to the operator's left, y up, z forward. "e" is where the elbow or knee points.
 const POSE := {
@@ -176,7 +177,7 @@ func _pose(_dt: float) -> void:
 		var c: Array = CARRY[weapon.id]; weapon.transform = Transform3D(Basis.looking_at(c[1], Vector3(.06, 1, 0)), c[0] + Vector3(sw * .006, br * .004, 0))
 	for l in LIMB:
 		var goal: Vector3 = P[l][0]
-		if l[0] == "a": goal = weapon.transform * (weapon.get_meta("Hand" + l[1]) as Vector3) if weapon else goal + Vector3(sw * .004, br * .004, 0)
+		if l[0] == "a": goal = weapon.transform * (weapon.get_meta("Hand" + l[1]) as Vector3) if weapon and weapon.has_meta("Hand" + l[1]) else goal + Vector3(sw * .004, br * .004, 0)
 		_limb(l, goal, P[l][1], P)
 
 ## Everything another player can do with their body, from a handful of numbers.
@@ -201,12 +202,12 @@ func _loco(dt: float) -> void:
 		if hang: stand = Vector3(s * .10, .42 + s * .10, .16)
 		_limb(l, stand + Vector3(dir.x * off, lift, dir.y * off), Vector3(s * .25, 0, 1), P)
 	if armed:
-		var c: Array = CARRY[weapon.id]; var sh: Vector3 = (newg["chest"] as Transform3D).origin - rest[ids.chest].origin; var fw: Vector3 = (c[1] as Vector3).normalized().slerp(Vector3(0, sin(pitch), cos(pitch)), aim).normalized(); var at: Vector3 = (c[0] as Vector3).lerp(Vector3(-.055, 1.455, .36 if weapon.id != "pistol" else .50) + Vector3(0, sin(pitch) * .30, -absf(sin(pitch)) * .08), aim)
+		var c: Array = CARRY[weapon.id]; var sh: Vector3 = (newg["chest"] as Transform3D).origin - rest[ids.chest].origin; var fw: Vector3 = (c[1] as Vector3).normalized().slerp(Vector3(-.35, -.55, 1).normalized(), swing).slerp(Vector3(0, sin(pitch), cos(pitch)), aim).normalized(); var at: Vector3 = (c[0] as Vector3).lerp(Vector3(-.055, 1.455, .36 if weapon.id != "pistol" else .50) + Vector3(0, sin(pitch) * .30, -absf(sin(pitch)) * .08), aim)
 		weapon.transform = Transform3D(Basis.looking_at(fw, Vector3(.06 * (1.0 - aim), 1, 0)), at + sh + Vector3(0, sin(phase * TAU * 2.0) * .012 * mv, 0))
 	for l in ["aL", "aR"]:
 		var s := 1.0 if l == "aL" else -1.0; var goal: Vector3; var pole := Vector3(s * .8, -.7, -.4); var Q := {}
 		var ch: Transform3D = newg["chest"]; var dc := ch.origin - rest[ids.chest].origin
-		if armed: goal = weapon.transform * (weapon.get_meta("Hand" + l[1]) as Vector3)
+		if armed and weapon.has_meta("Hand" + l[1]): goal = weapon.transform * (weapon.get_meta("Hand" + l[1]) as Vector3)
 		elif hang: goal = Vector3(s * .02, 1.86 + s * .16, .24) + dc; pole = Vector3(s, -.2, .2)
 		elif rig == "carry": goal = Vector3(s * .19, 1.06, .42) + dc; Q = {"h" + l[1]: Vector3(-s * .5, 0, 1)}
 		else: var sw := -sin(phase * TAU) * s * mv * lerpf(.16, .30, run); goal = Vector3(s * .30, .90 + absf(sw) * .3 + run * .16, .07 + sw + run * .10) + dc; pole = Vector3(s * .5, 0, -1)

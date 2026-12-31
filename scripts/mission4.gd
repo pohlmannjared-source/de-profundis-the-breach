@@ -44,6 +44,7 @@ func start(c: int) -> void:
 	clean = Bulkhead.wrap(tag("dclean")); last = Bulkhead.wrap(tag("dlast")); second = Hoist.wrap(tag("cage_e")); second.n.position.y = 34.0; second.goal = 34.0; second.lever.enabled = false; second.ride = false; second.gate(false, true)
 	second.top = 60.0; env.ambient_light_energy = .05; _papers(); _desks(); _machines(); _doors()
 	if c == 5: clean.swing(); last.swing()
+	_first_one()
 	Net.level_ready()
 	if Net.client(): return
 	await Net.everyone_ready()
@@ -203,3 +204,11 @@ func _tick(dt: float) -> void:
 			if motor <= 0.0: ev("_clean_open")
 	if not woken and not Net.client() and cp < 5 and get_tree().get_nodes_in_group("creature").filter(func(c): return c.st == Creature.HUNT).size() >= 4: woken = true; ev("_alarm")
 func _alarm() -> void: hud.toast("THEY ARE AWAKE"); Snd.bed("music", "mus_hunt", -6, "Music", .6); hud.say("You", "That's done it."); await wait(28.0); Snd.bed("music", "", 0, "Music"); woken = false
+
+## Behind the observation glass: the first of them anybody sees. It has boots on.
+func _first_one() -> void:
+	var r := InfectedRig.new(); add_child(r); r.position = Vector3(-20.6, .01, 51.9); r.rotation.y = 1.9; r.dress(1); r.dead = 1.0; r.up = 0.0
+	for q in [[Vector3(-20.5, .01, 51.8), 1.7], [Vector3(-19.7, .01, 52.3), .8], [Vector3(-21.4, .01, 51.3), .9]]: FX.decal(q[0], Vector3.UP, q[1], Color(.09, .006, .004, .92), 1e9)
+	FX.decal(Vector3(-20.2, 1.2, 53.12), Vector3(0, 0, -1), .6, Color(.12, .01, .006, .8), 1e9); var l := OmniLight3D.new(); l.light_color = Color(.8, 1.0, .85); l.light_energy = .7; l.omni_range = 3.6; add_child(l); l.position = Vector3(-20.6, 2.5, 51.7)
+	await until(func(): return over or anyone(func(q): return Vector2(q.global_position.x + 20.6, q.global_position.z - 54.6).length() < 2.4)); if over or not is_inside_tree(): return
+	if not Net.client(): say("You", "That isn't one of the blind ones. It's got eyes. It's got [i]boots[/i] on.")

@@ -1,0 +1,19 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/fabric_n.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete_a.png" id="2"]
+
+[resource]
+resource_name = "tent"
+vertex_color_use_as_albedo = false
+albedo_color = Color(0.72, 0.73, 0.61, 1)
+albedo_texture = ExtResource("2")
+roughness = 0.95
+cull_mode = 2
+normal_enabled = true
+normal_scale = 0.6
+normal_texture = ExtResource("1")
+backlight_enabled = true
+backlight = Color(1, 0.92, 0.66, 1)
+uv1_scale = Vector3(0.32, 0.32, 0.32)
+uv1_triplanar = true

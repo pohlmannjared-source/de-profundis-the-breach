@@ -26,7 +26,7 @@ static func create(wid: String, att: Dictionary) -> WeaponModel:
 	for m in g.find_children("*", "MeshInstance3D", true, false):
 		w.parts[String(m.name)] = m; w.rest[String(m.name)] = m.position
 	if w.parts.has("Shell"): w.parts.Shell.visible = false
-	if wid in ["shield", "axe"]: return w
+	if wid in ["shield", "axe"] or (wid in G.SIDES and wid != "pistol"): return w
 	var mt: Dictionary = MOUNT[wid]; w.muzzle = mt.muzzle; w.sight = {"carbine": .0625, "shotgun": .050, "pistol": .0362, "smg": .052, "marksman": .0655, "lmg": .0585}[wid]; w.suppressed = wid == "smg"
 	var o: String = att.get("optic", "none"); w.optic = o
 	if w.parts.has("Irons"): w.parts.Irons.visible = o == "none"

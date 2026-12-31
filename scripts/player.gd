@@ -59,6 +59,7 @@ var stats := {"shots": 0, "hits": 0, "kills": 0, "dmg": 0.0, "time": 0.0}
 
 var inv := {}
 var slots: Array[String] = []
+var side := "pistol"               ## what hangs on the belt: a sidearm, or something to swing
 var cur := 0
 var ammo := {}
 var models := {}
@@ -72,6 +73,9 @@ var state := ""                     ## "", reload, pump, melee, switch, heal
 var st := 0.0
 var st_len := 1.0
 var st_flags := {}
+var hit_stop := 0.0              ## the blade stuck for an instant in what it met
+var cam_swing := Vector3.ZERO
+var melee_pose: Array = []       ## where the weapon was last drawn, so a swing starts from there
 var recoil := Vector2.ZERO
 var kick := Vector3.ZERO
 var sway := Vector2.ZERO
@@ -108,7 +112,7 @@ func equip(l: Dictionary) -> void:
 	inv = l.gear.duplicate(); inv.nvg = l.nvg; inv.rebreather = l.rebreather; inv.armour = G.ARMOUR[int(l.armour)][2]
 	base_kg = G.weight(l); heft()
 	if l.primary != "shield": slots.append(l.primary)
-	slots.append("pistol"); if l.get("axe", false): slots.append("axe")
+	side = l.get("side", "pistol"); slots.append(side); if l.get("axe", false): slots.append("axe")
 	for s in slots:
 		var m := WeaponModel.create(s, l.att.get(s, {})); vm.add_child(m); m.no_shadow(); m.visible = false; models[s] = m
 		var h: Node3D = LevelLoader.fetch("hands_" + s).instantiate(); m.add_child(h); hands[s] = {}
@@ -118,10 +122,19 @@ func equip(l: Dictionary) -> void:
 		shield_node = WeaponModel.create("shield", {}); vm.add_child(shield_node); shield_node.no_shadow(); shield_hp = 100.0
 		var hg: Node3D = LevelLoader.fetch("hand_grip").instantiate(); shield_node.add_child(hg); hg.position = Vector3(0, .475, .095); hg.rotation = Vector3(0, 0, PI / 2)
 		for q in hg.find_children("*", "MeshInstance3D", true, false): q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hands.pistol.HandL.visible = false
+		if hands[side].has("HandL"): hands[side].HandL.visible = false
 	for g in vm.find_children("*", "MeshInstance3D", true, false): g.layers = 2
 	_dress()
 	cur = 0; _show_cur(); hud.dirty = true
+
+## Something picked up on the way takes the place of what was on the belt, until you are home.
+func take_side(id: String) -> void:
+	if id == side: return
+	var i := slots.find(side); models[side].queue_free(); models.erase(side); hands.erase(side); side = id; slots[i] = id; var m := WeaponModel.create(id, G.loadout.att.get(id, {})); vm.add_child(m); m.no_shadow(); models[id] = m; var h: Node3D = LevelLoader.fetch("hands_" + id).instantiate(); m.add_child(h); hands[id] = {}
+	for q in h.find_children("*", "MeshInstance3D", true, false): hands[id][String(q.name)] = q; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for g in m.find_children("*", "MeshInstance3D", true, false): g.layers = 2
+	if not ammo.has(id): ammo[id] = G.WEAPONS[id].mag
+	_dress(); state = ""; cur = i; _show_cur(); _start("switch", .45); hud.dirty = true
 
 var base_kg := 0.0
 func heft() -> void: w_drop = clampf((base_kg + Salvage.kg(pack)) / G.cap(), .3, 1.40); hud.dirty = true ## every kilo makes you slower and louder
@@ -138,7 +151,7 @@ func _drop_one() -> void: ## put down whatever is worth least
 ## Sleeves take the colour of the operator's suit.
 func _dress() -> void:
 	var f: ShaderMaterial = load("res://materials/fabric.tres").duplicate(); f.set_shader_parameter("col", Color(Appearance.SUIT[G.appearance.suit][1]).darkened(.25))
-	for m in vm.find_children("Hand*", "MeshInstance3D", true, false):
+	for m in vm.find_children("Hand*", "MeshInstance3D", true, false) + vm.find_children("Arm*", "MeshInstance3D", true, false):
 		for i in m.mesh.get_surface_count():
 			if m.mesh.surface_get_material(i).resource_name == "fabric": m.set_surface_override_material(i, f)
 
@@ -149,7 +162,7 @@ func wm() -> WeaponModel: return models[wid()]
 func _show_cur() -> void:
 	for s in models: models[s].visible = s == wid()
 	hud.scope = 0.0
-	if shield_node: shield_node.visible = shield_hp > 0 and wid() != "axe"
+	if shield_node: shield_node.visible = shield_hp > 0 and wid() not in G.TWO_HANDED
 	_torch_refresh()
 
 ## Looking is separate from `frozen`, so the view stays free in cutscenes, lifts and rides.
@@ -347,10 +360,10 @@ func surface() -> String:
 	return r.collider.get_meta("surf", "rock") if r else "rock"
 
 func _step(land := false, sprint := false) -> void:
-	var s := surface(); var n: String = {"rock": "step_rock", "wood": "step_rock", "metal": "step_metal", "water": "step_water", "rubber": "step_rock"}.get(s, "step_rock")
-	var base: float = {"rock": 5.0, "wood": 5.0, "metal": 8.5, "water": 9.5, "rubber": 2.4}.get(s, 5.0)
+	var s := surface(); var n: String = {"rock": "step_rock", "wood": "step_rock", "metal": "step_metal", "water": "step_water", "rubber": "step_rock", "snow": "step_rock"}.get(s, "step_rock")
+	var base: float = {"rock": 5.0, "wood": 5.0, "metal": 8.5, "water": 9.5, "rubber": 2.4, "snow": 2.8}.get(s, 5.0)
 	var k := 2.4 if land else (.26 if crouching else (2.5 if sprint else 1.0)); k *= .8 + w_drop * .35
-	Snd.play(n + str(randi() % 4), linear_to_db(clampf(k * .30, .05, .9)) - (6.0 if s == "rubber" else 0.0), randf_range(.92, 1.08)); emit_noise(base * k)
+	Snd.play(n + str(randi() % 4), linear_to_db(clampf(k * .30, .05, .9)) - (6.0 if s in ["rubber", "snow"] else 0.0), randf_range(.92, 1.08) * (.62 if s == "snow" else 1.0)); emit_noise(base * k)
 	if s == "water": FX.ripple(global_position + Vector3.UP * wd, 1.0 if not sprint else 1.6); if land or sprint: Snd.play("splash", -9 if land else -15, randf_range(.9, 1.1))
 
 func emit_noise(r: float) -> void:
@@ -362,7 +375,7 @@ func _on_noise(pos: Vector3, r: float, src: Node) -> void:
 # ------------------------------------------------------------------ rope
 func attach_rope(pt: Vector3, top_y: float, bot_y: float, on_bottom: Callable, on_top: Callable) -> void:
 	rope = {"x": pt.x, "z": pt.z, "top": top_y, "bot": bot_y, "b": on_bottom, "t": on_top, "v": 0.0, "ph": 0.0}; velocity = Vector3.ZERO; height = 1.72; head.position.y = height; crouch_toggle = false; crouching = false
-	if carrying == null: select(slots.find("pistol"))
+	if carrying == null: select(slots.find(side))
 	Snd.play("lever", -6)
 
 func _rope_move(dt: float) -> void:
@@ -409,6 +422,7 @@ func hurt(d: float, from: Vector3, raw := false, quiet := false) -> void:
 			shield_hp = maxf(0, shield_hp - d * .55); Snd.play("shield_hit", -1); kick += Vector3(0, -.02, .10); shake = maxf(shake, .5); emit_noise(22); hud.hurt_from(from, true); used.emit("block")
 			if shield_hp <= 0: hud.toast("SHIELD BROKEN"); shield_node.visible = false
 			return
+		if guard > .6 and (-basis.z).dot(((from - global_position) * Vector3(1, 0, 1)).normalized()) > .35: d *= .35; wind = maxf(0.0, wind - 24.0); wind_t = 1.0; Snd.play("shield_hit", -6, 1.3); kick += Vector3(0, .02, .08); used.emit("guard")
 		d *= 1.0 - float(inv.armour)
 	hp -= d; stats.dmg += d; calm_t = 0.0
 	if not quiet: hud.hurt_from(from, false); Snd.play("impact_flesh", 0); shake = maxf(shake, .8); flinch += Vector2(randf_range(-.05, .05), randf_range(-.02, .06)); stress = minf(1, stress + .14)
@@ -466,7 +480,8 @@ func net_state() -> PackedFloat32Array: ## what squadmates need to draw this ope
 	if mant.size() > 0: f |= 4096
 	if no_weapons: f |= 8192
 	if can_rise(): f |= 16384
-	return PackedFloat32Array([p.x, p.y, p.z, rotation.y, head.rotation.x, height, v.x, v.z, f, 0 if wid() == "pistol" else 2 if wid() == "axe" else 1, hp, stress, still_t, Net.place()])
+	if state in ["swing", "heavy", "chop", "melee"]: f |= 32768
+	return PackedFloat32Array([p.x, p.y, p.z, rotation.y, head.rotation.x, height, v.x, v.z, f, {"pistol": 0, "axe": 2, "machete": 3, "wrench": 4, "fireaxe": 5, "knife": 6, "bat": 7, "spear": 8, "sledge": 9}.get(wid(), 1), hp, stress, still_t, Net.place()])
 
 func blocks(from: Vector3) -> bool:
 	if shield_node == null or shield_hp <= 0 or shield_up < .6: return false
@@ -521,7 +536,7 @@ func _throw(what: String) -> void:
 	inv[what] -= 1; Net.toss.call_deferred(what, cam.global_position - cam.global_basis.z * .5, -cam.global_basis.z * (11.0 if what == "noisemaker" else 8.5) + Vector3.UP * 2.0 + velocity * .5, Vector3.ONE * 4.0); var t := Throwable.new(); t.kind = what; G.level.add_child(t); t.global_position = cam.global_position - cam.global_basis.z * .5; t.linear_velocity = -cam.global_basis.z * (11.0 if what == "noisemaker" else 8.5) + Vector3.UP * 2.0 + velocity * .5; t.angular_velocity = Vector3(randf(), randf(), randf()) * 9.0; Snd.play("melee", -8); used.emit(what); kick += Vector3(-.05, -.04, 0)
 
 func select(i: int) -> void:
-	if i < 0 or i >= slots.size() or i == cur or (carrying and slots[i] != "pistol"): return
+	if i < 0 or i >= slots.size() or i == cur or (carrying and slots[i] != side): return
 	cur = i; _show_cur(); _start("switch", .45); Snd.play("pickup", -8, 1.2)
 
 func _start(s: String, t: float) -> void: state = s; st = 0.0; st_len = t; st_flags = {}
@@ -542,17 +557,22 @@ func _weapon(dt: float) -> void:
 	_guard(dt)
 	var id := wid(); var w: Dictionary = G.WEAPONS[id]; var m := wm()
 	if act("w1"): select(0)
-	if act("w2"): select(slots.find("pistol"))
+	if act("w2"): select(slots.find(side))
 	if act("w3"): select(slots.find("axe"))
+	guard = move_toward(guard, 1.0 if held("aim") and w.get("side", false) and w.has("melee") and state == "" and shield_node == null and not carrying and wind > 5.0 else 0.0, dt * 6.0); wind_t -= dt; if wind_t <= 0.0: wind = minf(100.0, wind + dt * (34.0 if guard < .1 else 10.0))
 	var aim := held("aim") and state != "melee" and mant.is_empty()
 	mant_w = move_toward(mant_w, 0.0 if mant.is_empty() else 1.0, dt * 5.0); if mant_w > .15: fire_cd = maxf(fire_cd, .08)
-	if shield_node: shield_node.visible = shield_hp > 0 and id != "axe" and carrying == null # it goes on your back while that arm is full
-	hands.pistol.HandL.visible = shield_node == null and carrying == null # one-handed, for the same reason
-	var sh := shield_node != null and not carrying and id != "axe" and shield_hp > 0 and shield_node.visible
+	if shield_node: shield_node.visible = shield_hp > 0 and id not in G.TWO_HANDED and carrying == null # it goes on your back while that arm is full
+	if hands[side].has("HandL"): hands[side].HandL.visible = shield_node == null and carrying == null
+	if hands[side].has("ArmL"): hands[side].ArmL.visible = shield_node == null and carrying == null # one-handed, for the same reason
+	var sh := shield_node != null and not carrying and id not in G.TWO_HANDED and shield_hp > 0 and shield_node.visible
 	shield_up = move_toward(shield_up, 1.0 if sh and aim else 0.0, dt * 4.5); ads = move_toward(ads, 1.0 if aim and not sh and state in ["", "pump"] else 0.0, dt * (5.0 - w_drop * 1.4))
 	if state != "":
-		st += dt; _anim_state(id, w, m)
+		if hit_stop > 0.0: hit_stop -= dt
+		else: st += dt
+		_anim_state(id, w, m)
 		if st >= st_len and state != "": _end_state(id, w)
+	if w.get("side", false) and w.has("melee"): ads = 0.0; _side_ready(id, w, dt); return
 	if w.get("melee", false): _axe_ready(); return
 	var pull := held("fire") and trig_ok; var semi: bool = w.auto or not trig
 	if pull and state == "reload" and id == "shotgun" and ammo[id] > 0 and not trig: state = ""; m.parts.Shell.visible = false
@@ -569,6 +589,48 @@ func _axe_ready() -> void:
 	var pull := held("fire") and trig_ok
 	if (pull and not trig or act("melee")) and state == "" and busy < .3 and fire_cd <= 0: _start("chop", 1.0); Snd.play("axe_swing", -5, randf_range(.94, 1.06))
 	trig = pull
+
+# ------------------------------------------------------------------ melee sidearms: a tap is a quick swing, holding winds up a heavy one, aim guards
+var wind := 100.0                   ## breath left for swinging
+var wind_t := 0.0
+var wind_up := 0.0                  ## 0..1, how far back a heavy blow is drawn
+var guard := 0.0
+var hand := 1.0                     ## which way the next cut goes
+func _side_ready(id: String, w: Dictionary, dt: float) -> void:
+	var pull := held("fire") and trig_ok and rope.is_empty() and carrying == null
+	if (state == "" or state in ["swing", "heavy"] and st > st_len * .72) and busy < .3 and fire_cd <= 0.0:
+		if pull: wind_up = minf(1.0, wind_up + dt / float(w.get("charge", .45)))
+		hud.charge = wind_up
+		if wind_up > 0.0 and (not pull):
+			hit_stop = 0.0
+			var hv := wind_up >= .97; hud.charge = 0.0; var puff := wind < float(w.wind); wind = maxf(0.0, wind - float(w.wind) * (1.7 if hv else 1.0)); wind_t = .7; hand = -hand; wind_up = 0.0
+			_start("heavy" if hv else "swing", float(w.dur) * (1.35 if hv else 1.0) * (1.55 if puff else 1.0)); if melee_pose.size(): st_flags.from = melee_pose.duplicate(); Snd.play("axe_swing", -5 if hv else -8, {"machete": 1.35, "wrench": 1.1, "fireaxe": .86, "knife": 1.6, "bat": 1.0, "spear": 1.2, "sledge": .7}[id] * randf_range(.95, 1.05)); if puff: Snd.play("breath", -8)
+	elif not pull: wind_up = 0.0; hud.charge = 0.0
+	trig = pull; if act("melee") and state == "" and rope.is_empty(): _start("melee", .55); Snd.play("melee", -4)
+
+func _cleave(id: String, w: Dictionary, hv: bool) -> void:
+	var c := cam.global_position; var f := -cam.global_basis.z; var got := []; var wall := {}
+	var fan := [Vector2.ZERO, Vector2(-.18, 0), Vector2(.18, 0), Vector2(0, -.2), Vector2(0, .12), Vector2(-.36, -.05), Vector2(.36, -.05), Vector2(0, -.42), Vector2(-.25, -.3), Vector2(.25, -.3)]
+	if int(w.wide) > 1: fan += [Vector2(-.6, -.05), Vector2(.6, -.05), Vector2(-.85, -.1), Vector2(.85, -.1)]
+	for a in fan:
+		if got.size() >= int(w.wide): break
+		var d: Vector3 = (f + cam.global_basis.x * a.x + cam.global_basis.y * a.y).normalized(); var q := PhysicsRayQueryParameters3D.create(c, c + d * float(w.reach), 1 | 4 | 16 | 32); q.exclude = [get_rid()]; q.collide_with_areas = true; var h := get_world_3d().direct_space_state.intersect_ray(q)
+		if h.is_empty(): continue
+		var o: Object = h.collider; var t: Object = o if o.has_method("bullet") else (o.get_parent() if o.get_parent() and o.get_parent().has_method("bullet") else null)
+		if t and not got.any(func(g): return g[0] == t): got.append([t, o, h.position, d])
+		elif t == null and a == Vector2.ZERO: wall = h
+	used.emit("swing")
+	for g in got:
+		var t: Object = g[0]; shake = .5 if hv else .32; kick += Vector3(0, 0, .03)
+		hit_stop = .11 if hv else .055
+		if t.has_method("hew"): t.hew(id, hv); Snd.play("axe_rock", -4, randf_range(.7, .8)); emit_noise(20.0 if w.get("wood", false) else 14.0); continue
+		FX.impact(g[2], -g[3], "flesh"); Snd.play("axe_hit" if id not in ["wrench", "bat", "sledge"] else "bash", -3, randf_range(.92, 1.08) * (1.3 if id == "knife" else 1.2 if id in ["machete", "spear"] else .7 if id == "sledge" else .85 if id == "fireaxe" else 1.0))
+		if t is Creature: t.blow(id, hv, g[2], g[3], String((g[1] as Object).get_meta("part", "body")))
+		else: t.bullet(float(w.dmg) * (1.7 if hv else 1.0), g[2], g[3], g[1])
+	if got.size(): stats.hits += 1; emit_noise(float(w.noise)); return
+	if wall.is_empty(): emit_noise(1.5); kick += Vector3(0, -.03, -.02); return
+	hit_stop = .04; st_flags.bounce = st / st_len
+	var s: String = wall.collider.get_meta("surf", "rock"); Snd.play("axe_rock", -6, randf_range(1.0, 1.2)); FX.impact(wall.position, wall.normal, s); emit_noise(15.0); shake = .4; fire_cd = .2; kick += Vector3(0, 0, .05)
 
 ## The blow lands. Something asleep dies without a sound; anything else gets a very bad cut.
 func _chop() -> void:
@@ -634,6 +696,8 @@ func _anim_state(id: String, w: Dictionary, m: WeaponModel) -> void:
 			var k := sin(clampf((t - .15) / .7, 0, 1) * PI); m.parts.Pump.position = m.rest.Pump + Vector3(0, 0, .085 * k); hands.shotgun.HandL.position = Vector3(0, 0, .085 * k)
 		"melee":
 			if t > .35 and not st_flags.has("a"): st_flags.a = 1; _melee_hit()
+		"swing", "heavy":
+			if t > float(w.hit) and not st_flags.has("a"): st_flags.a = 1; _cleave(id, w, state == "heavy")
 		"chop":
 			if t > .40 and not st_flags.has("a"): st_flags.a = 1; _chop()
 
@@ -661,11 +725,12 @@ func _view(dt: float) -> void:
 	step_off = lerpf(step_off, 0.0, minf(1.0, dt * 11.0)); head.position.y = height + step_off + sin(bob * 2.0) * .022 * mv; head.position.x = cos(bob) * .016 * mv + lean * .42; head.position.z = 0.0; head.position += basis.inverse() * ((_p0.lerp(_p1, Engine.get_physics_interpolation_fraction()) - global_position).limit_length(.8)); head.rotation.z = -lean * .24 + (sin(t * .9) * .02 if rope.size() > 0 else 0.0)
 	recoil = recoil.lerp(Vector2.ZERO, minf(1, dt * 7.0)); flinch = flinch.lerp(Vector2.ZERO, minf(1, dt * 5.0)); shake = move_toward(shake, 0, dt * 1.6); var trem := stress * .0035 * (1.0 - .4 * ads)
 	cam.rotation = Vector3(recoil.y * 1.6 + flinch.y + sin(t * 13.0) * trem + randf_range(-1, 1) * shake * .012, -recoil.x + flinch.x + cos(t * 11.0) * trem + randf_range(-1, 1) * shake * .012, randf_range(-1, 1) * shake * .01)
+	cam.rotation += cam_swing
 	var id := wid(); var m := wm(); var zoom := 1.0 if m.optic != "scope" else 2.6 if id != "marksman" else 3.8; var tf: float = G.settings.fov; cam.fov = lerpf(tf, rad_to_deg(2.0 * atan(tan(deg_to_rad(tf) * .5) / (1.22 if zoom == 1.0 else zoom))), ads * ads * (3 - 2 * ads))
 	kick = kick.lerp(Vector3.ZERO, minf(1, dt * 11.0)); sway = sway.lerp(Vector2.ZERO, minf(1, dt * 8.0)); var e := ads * ads * (3.0 - 2.0 * ads)
-	var hip: Vector3 = {"carbine": Vector3(.105, -.125, -.27), "shotgun": Vector3(.11, -.130, -.27), "pistol": Vector3(.085, -.135, -.40), "smg": Vector3(.100, -.120, -.31), "marksman": Vector3(.105, -.130, -.25), "lmg": Vector3(.120, -.150, -.24), "axe": Vector3(.20, -.30, -.42)}[id]; var ap := Vector3(0, -m.sight, {"carbine": -.21, "shotgun": -.21, "pistol": -.36, "smg": -.23, "marksman": -.20, "lmg": -.20, "axe": -.42}[id])
+	var hip: Vector3 = {"carbine": Vector3(.105, -.125, -.27), "shotgun": Vector3(.11, -.130, -.27), "pistol": Vector3(.085, -.135, -.40), "smg": Vector3(.100, -.120, -.31), "marksman": Vector3(.105, -.130, -.25), "lmg": Vector3(.120, -.150, -.24), "axe": Vector3(.20, -.30, -.42), "machete": Vector3(.19, -.21, -.40), "wrench": Vector3(.19, -.21, -.39), "fireaxe": Vector3(.21, -.28, -.42), "knife": Vector3(.17, -.19, -.38), "bat": Vector3(.19, -.24, -.40), "spear": Vector3(.17, -.21, -.30), "sledge": Vector3(.22, -.30, -.42)}[id]; var ap := Vector3(0, -m.sight, {"carbine": -.21, "shotgun": -.21, "pistol": -.36, "smg": -.23, "marksman": -.20, "lmg": -.20, "axe": -.42}.get(id, -.42))
 	if m.optic == "scope": ap.z = -.165
-	if id == "axe": ap = hip
+	if id == "axe" or (id in G.SIDES and id != "pistol"): ap = hip
 	if shield_node: hip = Vector3(.20, -.15, -.40).lerp(Vector3(.27, -.115, -.42), shield_up)
 	var p := hip.lerp(ap, e); var r := Vector3(0, .035, 0).lerp(Vector3.ZERO, e); var amp := lerpf(1.0, .10, e)
 	p += Vector3(cos(bob) * .012 * mv, -absf(sin(bob)) * .014 * mv + sin(t * 1.5) * .0022, 0) * amp + Vector3(sway.x * .30, -sway.y * .30, 0) * lerpf(1, .2, e) + kick; r += Vector3(kick.z * 1.7 - sway.y * .8 * amp, sway.x * 1.0 * amp, sway.x * .8 * amp)
@@ -680,7 +745,7 @@ func _view(dt: float) -> void:
 	elif state == "chop": # up over the shoulder, then down through it
 		var up_ := smoothstep(0, .30, k) - smoothstep(.34, .44, k); var dn_ := smoothstep(.34, .44, k) - smoothstep(.62, 1.0, k); p += Vector3(.05, .17, .10) * up_ + Vector3(-.24, .02, -.26) * dn_; r += Vector3(.55, -.10, -.35) * up_ + Vector3(-1.75, .35, .45) * dn_
 	elif state == "switch": var sw_ := 1.0 - smoothstep(0, 1, k); p += Vector3(.02, -.22, .05) * sw_; r += Vector3(-.7, 0, 0) * sw_
-	elif state == "melee": var ml_ := sin(k * PI); p += Vector3(-.10, .03, -.20 if shield_node == null else -.05) * ml_; r += Vector3(.1, .9, .3) * ml_
+	elif state == "melee" and not MeleeAnim.REST.has(id): var ml_ := sin(k * PI); p += Vector3(-.10, .03, -.20 if shield_node == null else -.05) * ml_; r += Vector3(.1, .9, .3) * ml_
 	elif state == "heal": var hl_ := smoothstep(0, .15, k) - smoothstep(.85, 1, k); p += Vector3(.05, -.30, .05) * hl_; r += Vector3(-.6, 0, 0) * hl_
 	if id == "axe": r += Vector3(.98, .16, .34)
 	if carrying: p += Vector3(.02, -.03, 0) * (1.0 - e)
@@ -688,10 +753,43 @@ func _view(dt: float) -> void:
 	if low > 0.0: # gun drops out of the way and rocks while the hands are working
 		var bz := low * low * (3.0 - 2.0 * low); p += Vector3(.05, -.20 + sin(t * 9.0) * .006, .06) * bz; r += Vector3(-.55, .1, .12 + sin(t * 9.0) * .02) * bz
 	m.position = p; m.rotation = r
+	cam_swing = Vector3.ZERO
+	if MeleeAnim.REST.has(id): _melee_view(id, m, p - hip, r - Vector3(0, .035, 0), hip, k, t)
 	hud.scope = smoothstep(.80, .96, ads) if m.optic == "scope" else 0.0; m.visible = hud.scope < .5; if hud.scope > 0.0: hud.scope_off = Vector2(sway.x, sway.y) * 900.0 + Vector2(-recoil.x, recoil.y) * 0.0; hud.scope_x = 3 if id != "marksman" else 4
 	if shield_node and shield_node.visible: var sb_ := sin(k * PI) if state == "melee" else 0.0; shield_node.position = Vector3(-.40, -1.22, -.50).lerp(Vector3(-.03, -.955, -.47), shield_up) + Vector3(cos(bob) * .01 * mv, -absf(sin(bob)) * .012 * mv, 0) + kick * .6 + Vector3(.12, .05, -.28) * sb_; shield_node.rotation = Vector3(-.03, .30, .08).lerp(Vector3(0, 0, 0), shield_up)
 	if carrying: carrying.global_transform = cam.global_transform * Transform3D(Basis.from_euler(Vector3(.05, PI, 0)).scaled(Vector3.ONE * .8), Vector3(-.17, -.52, -.52))
 	hud.post(stress, nvg_on, mask_on, o2)
+
+## Where the weapon is during a swing. Quick cuts go left and right by turns; a heavy one comes straight down.
+## Lays the keyed melee pose under the sway, bob and sprint that every weapon has.
+func _melee_view(id: String, m: WeaponModel, extra_p: Vector3, extra_r: Vector3, hip: Vector3, k: float, t: float) -> void:
+	var rest_q := Quaternion.from_euler(MeleeAnim.REST[id] + Vector3(0, .035, 0)); var P := [hip, rest_q, Vector3.ZERO]
+	if state in ["swing", "heavy"]:
+		var h: float = G.WEAPONS[id].hit; var at := k
+		if st_flags.has("bounce"): var b: float = st_flags.bounce; at = maxf(0.0, b - (k - b) * .9) if k < b + (b * .55) else lerpf(b * .45, 1.0, clampf((k - b * 1.55) / maxf(.05, 1.0 - b * 1.55), 0, 1)) # off the wall and back
+		P = MeleeAnim.sample(MeleeAnim.swing(id, state == "heavy", hand, h, hip, rest_q), at, h)
+		if st_flags.has("from"): var F: Array = st_flags.from; var u_ := smoothstep(0.0, h * .55, k); P = [(F[0] as Vector3).lerp(P[0], u_), (F[1] as Quaternion).slerp(P[1], u_), (F[2] as Vector3).lerp(P[2], u_)]
+	elif state == "melee": P = MeleeAnim.sample(MeleeAnim.shove(hip, rest_q), k)
+	if wind_up > 0.0: # drawing back, over whatever is left of the last swing
+		var d := MeleeAnim.drawn(id); var u := smoothstep(0.0, 1.0, wind_up); var full := 1.0 if wind_up >= .97 else 0.0
+		var shiver := Vector3(sin(t * 37.0), cos(t * 31.0), 0) * .0022 * full
+		P = [(P[0] as Vector3).lerp(d[0], u) + shiver, (P[1] as Quaternion).slerp(d[1], u), (P[2] as Vector3).lerp(d[2], u)]
+	if guard > .001: P = [(P[0] as Vector3).lerp(Vector3(.10, -.12, -.40), guard), (P[1] as Quaternion).slerp(MeleeAnim.q(Vector3(-.80, .55, -.15), Vector3(0, .2, 1)), guard), P[2]]
+	melee_pose = P
+	m.position = (P[0] as Vector3) + extra_p; m.quaternion = Quaternion.from_euler(extra_r) * (P[1] as Quaternion); cam_swing = P[2]
+	_arms(id, m)
+
+## The sleeves are their own pieces: each starts at its wrist and runs back towards its own shoulder, however the
+## hand is turned. Without this the whole forearm would swing about with the weapon.
+const SHOULDER := {"ArmR": Vector3(.34, -.62, -.02), "ArmL": Vector3(-.14, -.66, -.06)}
+func _arms(id: String, m: WeaponModel) -> void:
+	for n in SHOULDER:
+		if not hands[id].has(n): continue
+		var a: MeshInstance3D = hands[id][n]
+		if not a.has_meta("rest"): a.set_meta("rest", a.transform); a.set_meta("len", maxf(.1, -a.get_aabb().position.z))
+		var held_: Transform3D = m.transform * (a.get_meta("rest") as Transform3D); var from := held_.basis.orthonormalized(); var to: Vector3 = SHOULDER[n] - held_.origin
+		var turn := Quaternion(from * Vector3.FORWARD, to.normalized()); var long := clampf(to.length() / float(a.get_meta("len")), 1.0, 1.7)
+		a.transform = m.transform.affine_inverse() * Transform3D(Basis(turn) * from * Basis.from_scale(Vector3(1, 1, long)), held_.origin)
 
 var w_spr := 0.0
 var w_wall := 0.0

@@ -17,7 +17,7 @@ func welcome() -> void: ev("_orders", [order, int(G.progress.diff)])
 func _orders(i: int, d := 0) -> void:
 	if Net.client(): if d != Net.diff and up: hud.toast("DIFFICULTY:  %s" % G.DIFF[d].name)
 	if Net.client(): Net.diff = d
-	var fresh := i >= 0 and i != order and up; order = i; hoist.lever.prompt = "Deploy to Level %d" % G.MISSIONS[i].level if i >= 0 else "Hoist lever"; _objective(); if fresh and Net.on: hud.toast("MISSION:  %s" % G.MISSIONS[i].title)
+	var fresh := i >= 0 and i != order and up; order = i; hoist.lever.prompt = ("Deploy to Level %d" % G.MISSIONS[i].level if G.MISSIONS[i].level > 0 else "Take the night cage down") if i >= 0 else "Hoist lever"; _objective(); if fresh and Net.on: hud.toast("MISSION:  %s" % G.MISSIONS[i].title)
 
 func start(_cp: int) -> void:
 	var me := clampi(Net.roster.keys().find(Net.me()), 0, 3); var at := peek("hub", "cab%d" % (me + 1)) + Vector3.UP * .05 if Net.on else m0(); setup("hub", at); if OS.is_debug_build() and Net.on: print("CABIN ", me + 1, " at ", at.snapped(Vector3.ONE * .1))
@@ -148,12 +148,15 @@ func _range() -> void:
 		Interact.make(self, Vector3(-18.2, q[1] - .02, q[2]), Vector3(1.1, .30, .35), "Try the " + G.WEAPONS[q[0]].name, _try.bind(q[0]))
 	Interact.make(self, m("ammo") + Vector3.UP * .1, Vector3(.9, .55, .7), "Fill every magazine", func(): Snd.play("mag_in"); hud.toast("FULL LOAD"); for w in player.ammo: player.ammo[w] = G.WEAPONS[w].mag; player.hud.dirty = true)
 	Interact.make(self, Vector3(-18.2, .92, 5.8), Vector3(1.1, .28, .35), "Try the Miner's Pick", _try.bind("axe"))
+	for q in [["fireaxe", 1.775, -.14], ["machete", 1.39, .10], ["wrench", 1.00, .06]]: # on three planks, left of the guns
+		var g := WeaponModel.create(q[0], {}); add_child(g); g.global_position = Vector3(-19.80 + q[2], q[1], -1.47); g.rotation.y = PI / 2; var pl := MeshInstance3D.new(); var bx := BoxMesh.new(); bx.size = Vector3(1.0, .11, .07); pl.mesh = bx; pl.material_override = load("res://materials/wood.tres"); add_child(pl); pl.global_position = Vector3(-19.98, q[1], -1.56); Interact.make(self, Vector3(-19.98, q[1] - .02, -1.45), Vector3(.9, .24, .35), "Try the " + G.WEAPONS[q[0]].name, _try.bind(q[0]))
 
 func _try(w: String) -> void: ## in here only: your own loadout is not touched
 	var l: Dictionary = G.loadout.duplicate(true)
 	if w == "axe": l.axe = true
+	elif w in G.SIDES: l.side = w
 	else: l.primary = w
-	player.equip(l); player.disarm(false); if w == "axe": player.select(player.slots.find("axe"))
+	player.equip(l); player.disarm(false); if w == "axe" or w in G.SIDES: player.select(player.slots.find(w))
 	Snd.play("pickup"); hud.toast(G.WEAPONS[w].name.to_upper())
 
 func _hot(on: bool) -> void:

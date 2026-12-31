@@ -8,7 +8,7 @@ const PARTS := {
 	"mask": ["Full-face respirator", "Twin-lens gas mask", "Goggles and half mask", "Balaclava, clear glasses"],
 	"vest": ["Chest rig", "Plate carrier", "Breacher armour", "CBRN harness"],
 	"pack": ["Rebreather bottles", "Rope and climbing", "Field engineer", "Trauma bag", "No pack"],
-	"pattern": ["Plain", "Splinter", "Tiger stripe", "Digital"],
+	"pattern": ["Plain", "Splinter", "Tiger stripe", "Digital", "US Army camo"],
 	"build": ["Slight", "Standard", "Heavy-set"], "emblem": ["Moth", "Crossed picks", "Anchor", "Closed eye", "Teeth", "Bat", "Candle", "Ammonite"], }
 const SUIT := [["Dust", "8a7a58"], ["Olive", "5b6040"], ["Slate", "4d5860"], ["Night", "24282d"], ["Rust", "7b3f25"], ["Arctic", "b4b9b8"], ["Deep blue", "2b3f5c"], ["Hazard", "9c5a1e"], ["Bordeaux", "592630"], ["Pine", "27473a"]]
 const GEAR := [["Black", "1c1d1f"], ["Olive", "4a4f33"], ["Coyote", "77623f"], ["Grey", "5a5f61"], ["White", "a9aaa4"], ["Brown", "4a3526"], ["Navy", "26324a"], ["Red clay", "6d3426"]]
@@ -16,10 +16,11 @@ const GEAR := [["Black", "1c1d1f"], ["Olive", "4a4f33"], ["Coyote", "77623f"], [
 const ACCENT := [["Orange", "ff7a14"], ["Cyan", "19c8f0"], ["Lime", "8cf01e"], ["Magenta", "f02ca0"], ["Yellow", "ffd21a"], ["Red", "f5281e"], ["Violet", "8a4bff"], ["White", "f2f4f0"], ["Teal", "12d8a0"], ["Blue", "2a62ff"]]
 const SKIN := ["f0cdb6", "dba884", "b97f5a", "93603f", "68412b", "432a1e"]
 const EYES := [["Brown", "4a2a14"], ["Hazel", "6d5226"], ["Green", "3f6b46"], ["Blue", "3f6f9c"], ["Grey", "77828a"]]
-const COUNT := {"helmet": 4, "mask": 4, "vest": 4, "pack": 5, "suit": 10, "gear": 8, "accent": 10, "pattern": 4, "skin": 6, "eyes": 5, "build": 3, "emblem": 8, "number": 100}
+const COUNT := {"helmet": 4, "mask": 4, "vest": 4, "pack": 5, "suit": 10, "gear": 8, "accent": 10, "pattern": 5, "skin": 6, "eyes": 5, "build": 3, "emblem": 8, "number": 100}
 const ORDER := ["helmet", "mask", "vest", "pack", "suit", "gear", "accent", "pattern", "skin", "eyes", "build", "emblem", "number"]
-const DEFAULT := {"helmet": 0, "mask": 0, "vest": 1, "pack": 0, "suit": 0, "gear": 1, "accent": 0, "pattern": 0, "skin": 1, "eyes": 0, "build": 1, "emblem": 0, "number": 7, "callsign": "ROOK"}
+const DEFAULT := {"helmet": 0, "mask": 2, "vest": 1, "pack": 4, "suit": 0, "gear": 2, "accent": 4, "pattern": 4, "skin": 1, "eyes": 0, "build": 1, "emblem": 0, "number": 7, "callsign": "ROOK"}
 const PRESETS := {
+	"ARMY": {"helmet": 0, "mask": 2, "vest": 1, "pack": 4, "suit": 0, "gear": 2, "accent": 4, "pattern": 4},
 	"POINT": {"helmet": 2, "mask": 2, "vest": 2, "pack": 4, "suit": 3, "gear": 0, "accent": 5, "pattern": 0},
 	"RECON": {"helmet": 0, "mask": 0, "vest": 0, "pack": 1, "suit": 1, "gear": 1, "accent": 1, "pattern": 3},
 	"ENGINEER": {"helmet": 1, "mask": 1, "vest": 1, "pack": 2, "suit": 7, "gear": 3, "accent": 4, "pattern": 0},

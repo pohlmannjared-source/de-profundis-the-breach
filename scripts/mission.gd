@@ -78,7 +78,7 @@ func _cp(n: int) -> void:
 	if player.hp <= 0: # bled out, or still down: back in the fight at a checkpoint
 		var o = Net.squad().filter(func(q): return q != player); if o.size() > 0: player.global_position = o[0].global_position + Vector3.UP * .05
 		player.revive(60.0)
-	kept = {"inv": player.inv.duplicate(), "ammo": player.ammo.duplicate(), "battery": player.battery, "mask": player.mask_air, "stats": player.stats.duplicate(), "power": power, "level": id}; hud.toast("CHECKPOINT")
+	kept = {"inv": player.inv.duplicate(), "ammo": player.ammo.duplicate(), "battery": player.battery, "mask": player.mask_air, "stats": player.stats.duplicate(), "power": power, "level": id, "side": player.side}; hud.toast("CHECKPOINT")
 func _calm(_p: Vector3, r: float, s: Node) -> void: if s == player and r > 4: calm = 0.0
 
 func _statics() -> void:
@@ -282,7 +282,7 @@ func _rec_setup() -> void:
 func _rec(who: int, t: Transform3D) -> void:
 	var r := tag("recorder"); var first := rec_by < 0; rec_by = who; rec_got = true; rec_i.hold = 0.0
 	if first: for x in r.find_children("*", "MeshInstance3D", true, false): x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; x.visibility_range_end = 60.0
-	if who == Net.me(): player.carrying = r; player.select(player.slots.find("pistol")); Snd.play("pickup", 0, .7)
+	if who == Net.me(): player.carrying = r; player.select(player.slots.find(player.side)); Snd.play("pickup", 0, .7)
 	else:
 		if player.carrying == r: player.carrying = null; player.select(0)
 		r.scale = Vector3.ONE
